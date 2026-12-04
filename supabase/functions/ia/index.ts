@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ChelyAIError, explain, MODEL, transcribe, type StudyForAI } from "../_shared/claude.ts";
 import { cors, fail, withCors, json, serviceClient, userClient } from "../_shared/http.ts";
+import { cleanCard, nextHashes, planContext, type StoredCard } from "../_shared/context_card.ts";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), timeout: 140_000, maxRetries: 1 });
@@ -77,6 +78,10 @@ async function loadStudyFile(
 // Hecho por ChatGPT · 2026-11-02 · IA a pedido con antecedentes y reutilizacion.
 const MAX_CONTEXT_STUDIES = 150;
 const MAX_CONTEXT_CHARS = 210000;
+// Hecho por Claude · 2026-12-04 · Escribir la ficha cuesta tokens de salida (más caros que los de
+// entrada). Con pocos antecedentes conviene mandarlos completos; la ficha se crea recién cuando
+// los antecedentes superan este tamaño (~9.000 tokens). Una vez creada, se mantiene al día.
+const CARD_MIN_CONTEXT_CHARS = 30000;
 function compactPrevious(rawValue: unknown, labValues: unknown): string {
   const value = String(rawValue || "").trim();
   if (!value) return "";
@@ -163,6 +168,16 @@ Deno.serve(withCors(async (req) => {
     if (count >= limit) return fail("Alcanzaste el máximo de " + limit + " operaciones de IA en 24 horas.", 429);
     return null;
   };
+  // Hecho por Claude · 2026-12-04 · Registrar el gasto de cada explicación, también las fallidas
+  // que la IA cobró igual (respuesta cortada o rechazada).
+  const recordUsage = async (usage?: { input_tokens: number; output_tokens: number }) => {
+    if (!usage) return;
+    const { error: usageError } = await admin.from("ai_usage").insert({
+      doctor_id: userId, kind: "explicar",
+      input_tokens: usage.input_tokens, output_tokens: usage.output_tokens
+    });
+    if (usageError) console.error("No se pudo registrar el gasto de explicacion");
+  };
   try {
     if (body.action === "transcribir") {
       // Reutilizar transcripcion previa sin pagar otra vez. "force" solo se
@@ -203,20 +218,36 @@ Deno.serve(withCors(async (req) => {
     // Todo antecedente visible para el usuario, no solo seis estudios.
     // Los estudios sin texto aún requieren lectura del archivo a pedido.
     const { data: previous, error: previousError } = await supabase.from("studies")
-      .select("title,study_date,report_text,lab_values")
+      .select("id,title,study_date,report_text,lab_values")
       .eq("patient_id", study.patient_id).neq("id", study.id)
       .order("study_date", { ascending: false }).limit(MAX_CONTEXT_STUDIES);
     if (previousError) return fail("No pudimos cargar los antecedentes autorizados.", 503);
     const available = (previous || []).filter(s => String(s.report_text || "").trim()).length;
     const missing = (previous || []).length - available;
+    // Hecho por Claude · 2026-12-04 · Ficha de contexto (solo el paciente con sus propios estudios).
+    // Si la ficha guardada sigue vigente, se mandan solo la ficha y los estudios que no están en ella;
+    // si no hay ficha o quedó desactualizada, se mandan todos como antes y la IA arma una ficha nueva.
+    // Los médicos siguen con el modo anterior: la ficha refleja lo que ve el paciente, no el médico.
+    const useCard = !isDoctor && userId === study.patient_id;
+    let stored: StoredCard | null = null;
+    if (useCard) {
+      const { data: cardRow, error: cardError } = await admin.from("patient_context_cards")
+        .select("card,study_hashes").eq("patient_id", study.patient_id).maybeSingle();
+      if (cardError) console.error("ia: no se pudo leer la ficha de contexto; se usa el modo completo");
+      else if (cardRow) stored = cardRow as StoredCard;
+    }
+    const plan = await planContext(stored, previous || [], { id: study.id, report_text: String(study.report_text) });
     const anteriores: StudyForAI[] = [];
+    const usedPendingIds: string[] = [];
     let chars = 0;
-    for (const prev of previous || []) {
+    for (const prev of plan.pending) {
       const texto = compactPrevious(prev.report_text, prev.lab_values);
       if (!texto || chars + texto.length > MAX_CONTEXT_CHARS) continue;
       chars += texto.length;
       anteriores.push({ titulo: prev.title, fecha: prev.study_date, texto });
+      usedPendingIds.push(prev.id);
     }
+    const cardStudies = Object.keys(plan.baseHashes).filter(id => id !== study.id).length;
     // La IA compara fechas y no debe interpretar texto recortado como
     // si fuera un informe completo.
     const input = {
@@ -225,8 +256,19 @@ Deno.serve(withCors(async (req) => {
       edad: ageFrom(profile.birth_date || null),
       revisadoPorMedico: !study.self_uploaded,
       salud,
+      ficha: plan.card ? { texto: plan.card, incluyeActual: plan.cardIncludesCurrent } : undefined,
+      // Hecho por Claude · 2026-12-04 · Claude solo ARMA la ficha cuando no hay una vigente.
+      // Con ficha vigente no se le pide actualizarla (eso la hacía pasarse del máximo de tokens):
+      // los estudios nuevos viajan completos hasta que el servidor Debian rearme la ficha.
+      pedirFicha: useCard && plan.mode === "completo" && chars >= CARD_MIN_CONTEXT_CHARS,
     };
-    const signature = await contextHash({ version: "context-20261102-v1", input, model: MODEL });
+    const previousUsed = cardStudies + anteriores.length;
+    // La huella depende de los datos (estudio actual + huella de cada antecedente), no de si se
+    // mandaron como ficha o completos: así, pedir de nuevo la misma explicación no se vuelve a pagar.
+    const signature = await contextHash({
+      version: "context-20261204-v2", model: MODEL, estudio: input.estudio, edad: input.edad,
+      salud: input.salud ?? null, revisadoPorMedico: input.revisadoPorMedico, anteriores: plan.previousHashes,
+    });
     const shouldShareWithPatient = Boolean(study.self_uploaded); // Las explicaciones de medicos deben revisarse antes de exponerse.
     const existingText = String(study.explanation || "").trim();
     // Garantiza una sola explicacion vigente por paciente en Supabase.
@@ -243,7 +285,7 @@ Deno.serve(withCors(async (req) => {
       const { error: latestError } = await admin.from("patient_latest_explanations").upsert({
         patient_id: study.patient_id, source_study_id: study.id, explanation: text,
         glossary: glossary || [], lab_values: vals || [], model: MODEL,
-        previous_studies_used: anteriores.length, previous_studies_available: available,
+        previous_studies_used: previousUsed, previous_studies_available: available,
         source_signature: signature, generated_at: now, updated_at: now,
         debian_sync_status: "pending", debian_synced_at: null
       }, { onConflict: "patient_id" });
@@ -255,13 +297,26 @@ Deno.serve(withCors(async (req) => {
       return json({
         explicacion: existingText, aviso_urgente: "", glosario: study.glossary || [],
         valores: study.lab_values || [], model: MODEL,
-        previous_used: anteriores.length, previous_available: available,
+        previous_used: previousUsed, previous_available: available,
         previous_unread: missing, reused: true
       });
     }
     const denied = await checkUsage();
     if (denied) return denied;
-    const { result, usage } = await explain(anthropic, input);
+    // Hecho por Claude · 2026-12-04 · Si al pedir la ficha la respuesta se corta, se registra
+    // el gasto y se reintenta una vez solo con la explicación, para no dejar al paciente sin ella.
+    let explained: Awaited<ReturnType<typeof explain>>;
+    try {
+      explained = await explain(anthropic, input);
+    } catch (e) {
+      if (!(input.pedirFicha && e instanceof ChelyAIError && e.incompleta)) throw e;
+      await recordUsage(e.usage);
+      console.error("ia: respuesta cortada al armar la ficha; se reintenta sin ficha");
+      input.pedirFicha = false;
+      explained = await explain(anthropic, input);
+    }
+    const { result: fullResult, usage } = explained;
+    const { ficha_contexto: newCard, ...result } = fullResult; // La ficha no se devuelve al navegador.
     const explanation = (result.aviso_urgente
       ? "## Aviso importante del informe\n" + result.aviso_urgente + "\n\n" : "") + result.explicacion;
     const now = new Date().toISOString();
@@ -277,17 +332,25 @@ Deno.serve(withCors(async (req) => {
     const { error: updateError } = await admin.from("studies").update(updateData)
       .eq("id", study.id).eq("patient_id", study.patient_id);
     if (updateError) throw new ChelyAIError("La IA respondió, pero no pudimos guardar la explicación.", 503);
-    const { error: usageError } = await admin.from("ai_usage").insert({
-      doctor_id: userId, kind: "explicar",
-      input_tokens: usage.input_tokens, output_tokens: usage.output_tokens
-    });
-    if (usageError) console.error("No se pudo registrar el gasto de explicacion");
+    await recordUsage(usage);
     await saveLatest(explanation, result.glosario, result.valores);
+    // Hecho por Claude · 2026-12-04 · Guardar la ficha actualizada. Si falla, la explicación igual
+    // se entrega: la próxima vez se usa la ficha anterior o el modo completo.
+    const card = input.pedirFicha ? cleanCard(newCard) : null;
+    if (card) {
+      const { error: cardSaveError } = await admin.from("patient_context_cards").upsert({
+        patient_id: study.patient_id, card, study_hashes: nextHashes(plan, usedPendingIds, study.id),
+        model: MODEL, built_by: "claude", updated_at: new Date().toISOString(),
+      }, { onConflict: "patient_id" });
+      if (cardSaveError) console.error("ia: no se pudo guardar la ficha de contexto");
+    } else if (input.pedirFicha) console.error("ia: la IA no devolvió una ficha válida; se conserva la anterior");
+    console.log("ia: contexto", plan.mode, plan.reason, "estudios_en_ficha", cardStudies, "enviados_completos", anteriores.length);
     return json({
-      ...result, model: MODEL, previous_used: anteriores.length,
+      ...result, model: MODEL, previous_used: previousUsed,
       previous_available: available, previous_unread: missing, reused: false
     });
   } catch (e) {
+    if (e instanceof ChelyAIError && e.usage && body.action === "explicar") await recordUsage(e.usage);
     if (e instanceof ChelyAIError) return fail(e.message, e.status);
     console.error("ia: error inesperado", e instanceof Error ? e.name : typeof e);
     return fail("Ocurrió un error inesperado. Probá de nuevo.", 500);

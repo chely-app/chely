@@ -732,3 +732,32 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
   font:inherit; line-height:1.55;
 }
 .chely-explanation-share .row { flex-wrap:wrap; }
+
+/* Hecho por Claude · 2026-12-04 · Animación de espera: doctora leyendo el informe con una lupa. */
+.reading { display: flex; gap: 1.1rem; align-items: center; flex-wrap: wrap; }
+.reading-art { flex: none; width: 7.5rem; }
+.reading-art svg { width: 100%; height: auto; display: block; }
+.reading-msg { flex: 1; min-width: 11rem; }
+.reading-step { font-weight: 700; }
+.reading-note { margin-top: .35rem; font-size: .92rem; }
+.rd-skin { fill: #f2c9a5; } .rd-hair { fill: #5b3a29; } .rd-ink { fill: #1d2b2a; }
+.rd-glass { fill: none; stroke: #1d2b2a; stroke-width: 1.6; stroke-linecap: round; }
+.rd-coat { fill: #f4fbfa; stroke: #9fc9c4; stroke-width: 1.5; } /* guardapolvo blanco en ambos modos */
+.rd-accent { fill: var(--accent); }
+.rd-steth { fill: none; stroke: var(--muted); stroke-width: 2.5; } .rd-steth-end { fill: var(--muted); }
+.rd-paper { fill: #ffffff; stroke: var(--line); stroke-width: 1.5; }
+.rd-lines line { stroke: #9fc9c4; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 46; animation: rd-write 2.4s ease-out infinite; }
+.rd-lines line:nth-child(2) { animation-delay: .3s; } .rd-lines line:nth-child(3) { animation-delay: .6s; }
+.rd-lines line:nth-child(4) { animation-delay: .9s; } .rd-lines line:nth-child(5) { animation-delay: 1.2s; }
+.rd-lens circle { fill: var(--accent); fill-opacity: .18; stroke: var(--accent); stroke-width: 3; }
+.rd-lens line { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.rd-lens { animation: rd-scan 4s ease-in-out infinite; }
+.rd-head { animation: rd-nod 4s ease-in-out infinite; transform-origin: 90px 80px; }
+.rd-eye { animation: rd-blink 5s infinite; transform-box: fill-box; transform-origin: center; }
+.reading-dots span { animation: rd-dots 1.4s infinite; }
+.reading-dots span:nth-child(2) { animation-delay: .2s; } .reading-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes rd-scan { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(34px, 0); } 50% { transform: translate(0, 14px); } 75% { transform: translate(34px, 14px); } }
+@keyframes rd-nod { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-3deg); } }
+@keyframes rd-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes rd-write { 0% { stroke-dashoffset: 46; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes rd-dots { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }

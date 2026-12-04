@@ -29,6 +29,47 @@ function h(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   return el;
 }
+// Hecho por Claude · 2026-12-04 · Animación de espera: una doctora lee el informe con una lupa,
+// con mensajes que cambian para que el paciente vea que Chely sigue trabajando. SVG fijo (sin datos
+// del usuario). Con "reducir movimiento" queda quieta (regla global de styles.css).
+const READING_SVG = '<svg viewBox="0 0 180 170" focusable="false">'
+  + '<g class="rd-head"><circle class="rd-skin" cx="90" cy="52" r="26"/>'
+  + '<path class="rd-hair" d="M64 50 Q66 22 90 22 Q114 22 116 50 Q110 34 90 34 Q70 34 64 50Z"/>'
+  + '<circle class="rd-ink rd-eye" cx="81" cy="54" r="2.6"/><circle class="rd-ink rd-eye" cx="99" cy="54" r="2.6"/>'
+  + '<circle class="rd-glass" cx="81" cy="54" r="7"/><circle class="rd-glass" cx="99" cy="54" r="7"/>'
+  + '<line class="rd-glass" x1="88" y1="54" x2="92" y2="54"/><path class="rd-glass" d="M84 66 Q90 70 96 66"/></g>'
+  + '<path class="rd-coat" d="M50 170 Q50 92 90 88 Q130 92 130 170Z"/>'
+  + '<path class="rd-accent" d="M90 88 L80 118 L90 112 L100 118Z"/>'
+  + '<path class="rd-steth" d="M72 96 Q66 130 84 136"/><circle class="rd-steth-end" cx="84" cy="138" r="4"/>'
+  + '<g transform="rotate(-6 70 135)"><rect class="rd-paper" x="38" y="104" width="64" height="62" rx="4"/>'
+  + '<g class="rd-lines"><line x1="46" y1="116" x2="90" y2="116"/><line x1="46" y1="126" x2="84" y2="126"/>'
+  + '<line x1="46" y1="136" x2="92" y2="136"/><line x1="46" y1="146" x2="78" y2="146"/><line x1="46" y1="156" x2="88" y2="156"/></g></g>'
+  + '<g class="rd-lens"><circle cx="58" cy="122" r="11"/><line x1="66" y1="130" x2="76" y2="140"/></g></svg>';
+const READING_STEPS = {
+  leer: ['Chely está leyendo tu archivo', 'Pasando cada renglón a texto', 'Revisando números y unidades', 'Ya casi está'],
+  explicar: ['Chely está leyendo tu estudio', 'Revisando los valores uno por uno', 'Comparando con tus estudios anteriores',
+    'Buscando palabras simples para explicártelo', 'Ya casi está'],
+  explicarMenor: ['Chely está leyendo el estudio', 'Revisando los valores uno por uno', 'Comparando con sus estudios anteriores',
+    'Buscando palabras simples para explicarlo', 'Ya casi está'],
+};
+// Muestra la animación dentro de un aviso. Se detiene sola cuando el aviso se reemplaza.
+function showReading(status, kind, note) {
+  const steps = READING_STEPS[kind];
+  const text = h('span', {}, steps[0]);
+  const box = h('div', { class: 'reading' },
+    h('div', { class: 'reading-art', 'aria-hidden': 'true', html: READING_SVG }),
+    h('div', { class: 'reading-msg', role: 'status', 'aria-live': 'polite' },
+      h('p', { class: 'reading-step' }, text, h('span', { class: 'reading-dots', 'aria-hidden': 'true' }, h('span', {}, '.'), h('span', {}, '.'), h('span', {}, '.'))),
+      h('p', { class: 'reading-note' }, note)));
+  status.className = 'alert info';
+  status.replaceChildren(box);
+  let i = 0;
+  const timer = setInterval(() => {
+    if (!box.isConnected) { clearInterval(timer); return; }
+    i = Math.min(i + 1, steps.length - 1); // Queda en «Ya casi está» hasta terminar.
+    text.textContent = steps[i];
+  }, 6000);
+}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -2464,7 +2505,8 @@ async function patientOwnStudy() {
     } finally { saveWithoutAI.disabled = false; }
   });
   const readFile = async () => {
-    status.className = 'alert info'; status.textContent = 'Chely está leyendo tu archivo. Puede tardar un minuto; no cierres esta pantalla.';
+    // Hecho por Claude · 2026-12-04 · animación de espera. La lectura se guarda desde esta pantalla: no cerrar.
+    showReading(status, 'leer', 'Puede tardar un minuto. No cierres esta pantalla hasta que termine.');
     const done = busy(readBtn, 'Leyendo el archivo…');
     const { data, error } = await pendingOnce(runningStudyReads, 'adult:'+s.id,
       () => sb.functions.invoke('ia', { body: { action: 'transcribir', study_id: s.id, force: !!s.report_text } }));
@@ -2495,7 +2537,9 @@ async function patientOwnStudy() {
     // Con archivo y un texto tan corto, seguramente falta leer el archivo.
     if (s.file_path && report.value.trim().length < 40) { status.className = 'alert bad'; status.textContent = 'El texto es muy corto para ser el informe completo. Tocá «Leer el archivo» y después «Explicar mi estudio».'; return; }
     if (!await saveText() || !await saveMetadata()) return;
-    status.className = 'alert info'; status.textContent = 'Chely está escribiendo la explicación de tu estudio. Puede tardar hasta dos minutos; no cierres esta pantalla.';
+    // Hecho por Claude · 2026-12-04 · animación de espera. La función «ia» guarda la explicación en el
+    // servidor aunque se cierre la pantalla (comprobado el 2026-12-04), por eso se puede cerrar.
+    showReading(status, 'explicar', 'Puede tardar uno o dos minutos. Podés cerrar esta pantalla: la explicación va a quedar guardada en Mis estudios.');
     const done = busy(explainBtn, 'Escribiendo la explicación…');
     const { data, error } = await pendingOnce(runningStudyExplanations, 'adult:'+s.id,
       () => sb.functions.invoke('ia', { body: { action: 'explicar', study_id: s.id, force: false } }));
@@ -3669,7 +3713,7 @@ function minorStudyEditor(host,study,minor){
       text:'Ya existe texto guardado. Volver a leer puede generar un costo de IA.',
       ok:'Volver a leer'
     }))return;
-    read.disabled=true;status.className='alert info';status.textContent='Chely está leyendo el archivo…';
+    read.disabled=true;showReading(status,'leer','Puede tardar un minuto. No cierres esta pantalla hasta que termine.'); // Hecho por Claude · 2026-12-04
     try{
       const {data,error}=await pendingOnce(runningStudyReads,'minor:'+study.id,
         ()=>sb.functions.invoke('ia-menores',{body:{action:'transcribir',study_id:study.id}}));
@@ -3699,7 +3743,8 @@ function minorStudyEditor(host,study,minor){
     const navAtStart=navigationEpoch;
     if(!report.value.trim())return toast('Primero tocá «1. Leer páginas con IA». Después podrás solicitar la explicación.');
     if(!await save())return;
-    explain.disabled=true;status.className='alert info';status.textContent='Chely está preparando la explicación…';
+    // Hecho por Claude · 2026-12-04 · animación de espera. En menores la explicación se guarda desde esta pantalla: no cerrar.
+    explain.disabled=true;showReading(status,'explicarMenor','Puede tardar uno o dos minutos. No cierres esta pantalla hasta que termine.');
     try{
       const {data,error}=await pendingOnce(runningStudyExplanations,'minor:'+study.id,
         ()=>sb.functions.invoke('ia-menores',{body:{action:'explicar',study_id:study.id}}));

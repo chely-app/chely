@@ -162,3 +162,42 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - Para estudios que ya tienen una fila guardada en Supabase, F5 recupera la pantalla y los datos confirmados del servidor. Refrescar/cerrar la pestaña DURANTE una subida de red puede interrumpirla: la continuidad en segundo plano se garantiza para navegación interna, no al cerrar el documento.
 - Mantener todos los cambios de autoría identificados como «Hecho por ChatGPT».
 - Pendiente prueba manual de navegación, sesión, F5, formularios y subidas reales en Chrome/Android/iOS.
+
+## 2026-12-04 — Hecho por Claude (ficha de contexto por paciente para abaratar explicaciones)
+**Archivos:** `supabase/functions/_shared/context_card.ts` (nuevo), `supabase/functions/_shared/claude.ts`, `supabase/functions/ia/index.ts`, `supabase/migrations/20261204120000_patient_context_cards.sql` (nueva), `tests/ia/context_card.test.mjs` (nuevo), `tests/ia/claude.test.mjs`, `tests/db/context_cards.sql` (nuevo), `tests/db/run.sh`.
+- **Problema:** para explicar un estudio, la función `ia` mandaba a Claude hasta 150 estudios anteriores (hasta 210.000 caracteres). Con el paciente de prueba de 113 estudios eso son ~200.000 caracteres (~60.000 tokens) por explicación, y crece con cada estudio nuevo.
+- **Solución:** tabla `patient_context_cards` con una **ficha interna por paciente** (VALORES con fecha, HALLAZGOS y lista de ESTUDIOS incluidos, máx. 5.000 caracteres pedidos / 12.000 aceptados) y la huella SHA-256 del texto de cada estudio incluido.
+  - Si la ficha está vigente, Claude recibe **la ficha + solo los estudios que todavía no están en ella** + el informe actual, y devuelve la ficha actualizada en el mismo pedido (campo `ficha_contexto`, sin llamada extra).
+  - Si no hay ficha, o un estudio incluido se borró, cambió de texto o dejó de ser visible, se usa el modo anterior (todos los estudios) y la ficha se rearma.
+  - La ficha se crea recién cuando los antecedentes superan 30.000 caracteres: con pocos estudios es más barato mandarlos completos, porque escribir la ficha cuesta tokens de salida.
+  - Solo aplica al **paciente con sus propios estudios**. Los médicos siguen con el modo anterior, para que la ficha no mezcle lo que ve cada uno.
+  - La ficha **no se devuelve al navegador** y ningún usuario puede leerla (RLS sin políticas; solo `service_role`).
+- **Privacidad:** un trigger borra la ficha en el acto si se elimina un estudio incluido o cambia su texto; se borra en cascada al eliminar la cuenta.
+- **Reutilización:** la huella `ai_context_sha256` ahora depende de los datos (estudio actual + huella de cada antecedente), no de cómo se mandaron. Pedir otra vez la misma explicación sigue sin cobrarse. Cambió la versión de la huella (`context-20261204-v2`), así que las explicaciones anteriores se regeneran solo si se vuelven a pedir.
+- **Pruebas:** `node tests/ia/context_card.test.mjs` (8 casos) y casos nuevos en `tests/ia/claude.test.mjs` (pasan con un SDK simulado); `tests/db/run.sh context_cards.sql` (permisos, trigger y cascada) pasa en Postgres 16.
+- **Corrección menor:** `20261102184500_patient_history_summary.sql` tenía `end;$;` (faltaba un `$`) y las pruebas de la base no corrían. En producción la función ya existe correctamente; el cambio es solo del archivo. `tests/db/tests.sql` sigue fallando más adelante (`permission denied for table access_log`), problema previo no tocado.
+- **Aplicado el 2026-12-04** con confirmación de Guido: migración `patient_context_cards` en Supabase (permisos verificados: solo `postgres` y `service_role`) y función `ia` versión 20 (antes de desplegar se comprobó que la versión 19 publicada coincidía con `main`).
+- **Pendiente:** probar con una cuenta real; `ia-menores` todavía no usa la ficha; más adelante el servidor Debian podrá rearmar fichas localmente (`built_by='debian'`) sin costo de API.
+
+## 2026-12-04 — Hecho por Claude (corrección: respuesta cortada al usar la ficha; función `ia` v21)
+**Archivos:** `supabase/functions/ia/index.ts`, `supabase/functions/_shared/claude.ts`, `tests/ia/claude.test.mjs`.
+- **Qué pasó:** con la v20, la primera explicación del paciente de prueba (113 estudios) armó bien la ficha (111.459 tokens de entrada, 6.020 de salida, ficha de 6.655 caracteres). La segunda, que ya usaba la ficha y además pedía actualizarla, superó el máximo de tokens y el paciente vio «La respuesta de la IA quedó incompleta».
+- **Corrección:** Claude ya no actualiza una ficha vigente; solo la arma cuando no hay ninguna. Con ficha vigente recibe la ficha y solo los estudios nuevos completos, y escribe únicamente la explicación. La actualización de la ficha queda para el servidor Debian (próximo paso).
+- Si al armar la ficha la respuesta se corta, se reintenta una vez sin ficha para que el paciente reciba la explicación.
+- **Gasto oculto corregido:** las respuestas cortadas o rechazadas se cobran igual, pero antes no se registraban en `ai_usage`. Ahora se registran.
+- Desplegada como función `ia` versión 21.
+
+## 2026-12-04 — Hecho por Claude (máximo de tokens de la explicación 16000 → 32000; función `ia` v22)
+**Archivos:** `supabase/functions/_shared/claude.ts`, `tests/ia/claude.test.mjs`.
+- Un hemograma largo (6.783 tokens de entrada) usó los 16.000 tokens de salida y la explicación quedó cortada. El razonamiento interno de Haiku 5.5 cuenta dentro de ese máximo, y el problema existía antes de la ficha.
+- Se sube el máximo a 32.000 (Haiku 5.5 admite hasta 128K). Solo se cobra lo que se usa.
+- Verificado: al cerrar la pestaña durante la explicación, la función siguió corriendo hasta terminar (el gasto quedó registrado a las 10:58:35). Falta confirmar con una explicación completa que el resultado se guarda y aparece al volver.
+
+## 2026-12-04 — Hecho por Claude (animación de espera: doctora leyendo el informe)
+**Archivos:** `app/app.js` (función `showReading` y sus usos), `app/styles.css` (clases `.reading` y `.rd-*`).
+- Mientras Chely lee un archivo o escribe una explicación, el aviso muestra una doctora (dibujo SVG propio) que recorre el informe con una lupa, más mensajes que cambian cada 6 segundos («Revisando los valores uno por uno», «Comparando con tus estudios anteriores», «Ya casi está»…). Aprobada por Guido con una vista previa.
+- **Texto según el caso, comprobado en el código:**
+  - Explicación de adulto: «Podés cerrar esta pantalla: la explicación va a quedar guardada en Mis estudios». La función `ia` guarda la explicación en el servidor (verificado hoy cerrando la pestaña a mitad de camino).
+  - Lectura de archivos (adultos y menores) y explicación de menores: se mantiene «No cierres esta pantalla hasta que termine». Esos resultados todavía se guardan desde el navegador, así que cerrar los pierde aunque la IA ya cobró.
+- Accesibilidad: el dibujo es decorativo (`aria-hidden`); los mensajes se anuncian con `role="status"`. Con «reducir movimiento» queda quieta (regla global existente). Probado en modo claro y oscuro con Playwright, sin errores de consola.
+- **Pendiente sugerido:** que `ia` (transcribir) e `ia-menores` guarden su resultado en el servidor como ya hace la explicación de adultos.

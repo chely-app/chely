@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Corre las pruebas de la base en un Postgres temporal. Uso: tests/db/run.sh
+# Corre las pruebas de la base en un Postgres temporal. Uso: tests/db/run.sh [archivo.sql]
+# Hecho por Claude · 2026-12-04 · admite otro archivo de pruebas (ej. context_cards.sql)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PGBIN=/usr/lib/postgresql/16/bin
@@ -13,4 +14,4 @@ PSQL=(psql -h "$DATA" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -f "$HERE/supabase_stub.sql"
 "${PSQL[@]}" -c "create extension pgcrypto with schema extensions"
 sed 's/^create extension if not exists pgcrypto with schema extensions;//' "$HERE/../../supabase/migrations/"*.sql | "${PSQL[@]}"
-"${PSQL[@]}" -o /dev/null -f "$HERE/tests.sql" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
+"${PSQL[@]}" -o /dev/null -f "$HERE/${1:-tests.sql}" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
