@@ -50,7 +50,12 @@ Deno.serve(withCors(async (req) => {
         return fail("Formato de estudio no permitido.",415);
       const { text, usage } = await transcribe(anthropic,new Uint8Array(await file.arrayBuffer()),study.file_type!);
       await admin.from("ai_usage").insert({ doctor_id: userId, kind:"transcribir",input_tokens:usage.input_tokens,output_tokens:usage.output_tokens });
-      return json({ text });
+      // Hecho por Claude · 2026-12-04 · Guardar el texto en el servidor (con la RLS del adulto vinculado):
+      // si se cierra la pantalla, la lectura ya pagada no se pierde.
+      const { error: saveErr } = await supabase.from("minor_studies")
+        .update({ report_text: text, updated_by: userId }).eq("id", study.id);
+      if (saveErr) console.error("ia-menores: no se pudo guardar el texto leído");
+      return json({ text, saved: !saveErr });
     }
     const report = String(study.report_text || "").trim();
     if (!report) return fail("Primero completá el texto del estudio o leé el archivo.",400);
@@ -73,8 +78,20 @@ Deno.serve(withCors(async (req) => {
       revisadoPorMedico:false
     });
     await admin.from("ai_usage").insert({ doctor_id:userId,kind:"explicar",input_tokens:usage.input_tokens,output_tokens:usage.output_tokens });
-    return json({ ...result,model:MODEL,previous_used:previous.length });
+    // Hecho por Claude · 2026-12-04 · Guardar la explicación en el servidor (RLS del adulto vinculado),
+    // igual que la función "ia" de adultos: cerrar la pantalla ya no la pierde.
+    const explanation = (result.aviso_urgente ? "## Aviso importante del informe\n" + result.aviso_urgente + "\n\n" : "") + result.explicacion;
+    const { error: saveErr } = await supabase.from("minor_studies").update({
+      explanation, glossary: result.glosario, lab_values: result.valores,
+      ai_model: MODEL, ai_generated_at: new Date().toISOString(), updated_by: userId,
+    }).eq("id", study.id);
+    if (saveErr) console.error("ia-menores: no se pudo guardar la explicación");
+    return json({ ...result,model:MODEL,previous_used:previous.length,saved:!saveErr });
   } catch (e) {
+    // Hecho por Claude · 2026-12-04 · Registrar también lo que la IA cobró aunque la respuesta no sirva.
+    if (e instanceof ChelyAIError && e.usage) {
+      await admin.from("ai_usage").insert({ doctor_id:userId,kind:payload.action,input_tokens:e.usage.input_tokens,output_tokens:e.usage.output_tokens });
+    }
     if (e instanceof ChelyAIError) return fail(e.message,e.status);
     console.error("ia-menores: error", e instanceof Error ? e.name : typeof e);
     return fail("No pudimos procesar este estudio. Intentá nuevamente.",500);

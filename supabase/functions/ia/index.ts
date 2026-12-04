@@ -192,7 +192,16 @@ Deno.serve(withCors(async (req) => {
         input_tokens: usage.input_tokens, output_tokens: usage.output_tokens
       });
       if (usageError) console.error("No se pudo registrar el gasto de transcripcion");
-      return json({ text, reused: false });
+      // Hecho por Claude · 2026-12-04 · El paciente que subió el estudio: guardar el texto leído en el
+      // servidor (con su propia sesión y RLS) para que cerrar la pantalla no pierda la lectura ya pagada.
+      // Los médicos siguen revisando el texto en su editor antes de guardarlo.
+      let saved = false;
+      if (!isDoctor && study.self_uploaded && study.patient_id === userId) {
+        const { error: saveError } = await supabase.from("studies").update({ report_text: text }).eq("id", study.id);
+        if (saveError) console.error("ia: no se pudo guardar el texto leído");
+        else saved = true;
+      }
+      return json({ text, reused: false, saved });
     }
 
     if (!String(study.report_text || "").trim()) return fail("Primero leé el PDF o pegá el texto del informe.", 400);

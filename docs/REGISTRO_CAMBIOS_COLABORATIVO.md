@@ -215,3 +215,10 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - Claude sigue armando la primera ficha cuando no hay ninguna, como respaldo si el servidor está apagado. Las actualizaciones las hace el servidor.
 - Aplicado: migración y función `ficha-servidor` v1. Falta instalar en Debian y cargar la huella del token.
 - **Observación (no tocado):** `debian/summary_sync_router.py` apunta a `upzfxgofbvtaazkraoim.supabase.co`, un proyecto distinto del de Chely (`ypxmqaseqslswotcffdu`) que está pausado. La réplica está apagada, pero hay que corregir la dirección antes de activarla.
+
+## 2026-12-04 — Hecho por Claude (lectura de archivos y explicaciones de menores guardadas en el servidor; `ia` v23, `ia-menores` v5)
+**Archivos:** `supabase/functions/ia/index.ts`, `supabase/functions/ia-menores/index.ts`, `supabase/functions/ia-menores/_shared/claude.ts`, `app/app.js`.
+- `ia` (transcribir): cuando el estudio es del paciente (`self_uploaded`), el texto leído se guarda en el servidor con la sesión y la RLS del propio paciente. Los médicos siguen revisando el texto en su editor antes de guardarlo.
+- `ia-menores`: el texto leído y la explicación se guardan en el servidor con la sesión y la RLS del adulto vinculado (`minor_studies_update`). Antes solo se guardaban desde la pantalla, y cerrarla perdía lo que la IA ya había cobrado.
+- `ia-menores/_shared/claude.ts` se igualó al de adultos. Así hereda el máximo de 32.000 tokens (antes se cortaban los laboratorios largos) y el registro del gasto de respuestas cortadas o rechazadas.
+- La app ahora dice «Podés cerrar esta pantalla» también al leer archivos y en las explicaciones de menores. La pantalla sigue guardando también, sin cambios, por si se queda abierta.
