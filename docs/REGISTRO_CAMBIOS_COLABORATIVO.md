@@ -201,3 +201,17 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
   - Lectura de archivos (adultos y menores) y explicación de menores: se mantiene «No cierres esta pantalla hasta que termine». Esos resultados todavía se guardan desde el navegador, así que cerrar los pierde aunque la IA ya cobró.
 - Accesibilidad: el dibujo es decorativo (`aria-hidden`); los mensajes se anuncian con `role="status"`. Con «reducir movimiento» queda quieta (regla global existente). Probado en modo claro y oscuro con Playwright, sin errores de consola.
 - **Pendiente sugerido:** que `ia` (transcribir) e `ia-menores` guarden su resultado en el servidor como ya hace la explicación de adultos.
+
+## 2026-12-04 — Hecho por Claude (el servidor Debian arma la ficha con Qwen)
+**Archivos:** `supabase/functions/ficha-servidor/` (nueva), `supabase/functions/_shared/context_card.ts` (control de números), `supabase/migrations/20261204150000_context_card_server_jobs.sql` (nueva), `debian/ficha/ficha_worker.py` e `instalar.sh` (nuevos), `tests/debian/test_ficha_worker.py`, `tests/ia/context_card.test.mjs`, `tests/db/context_cards.sql`.
+- **Cómo funciona:** cada 10 minutos (timer `chely-ficha.timer`), el servidor le pide a `ficha-servidor` el próximo paciente con estudios que todavía no están en su ficha. Suma esos estudios con Qwen3 30B (Ollama local) en tandas de unos 14.000 caracteres y devuelve la ficha.
+- **Controles en Supabase antes de guardar:**
+  - La ficha anterior no cambió mientras se armaba.
+  - La ficha nueva incluye todos los estudios de la anterior.
+  - Cada estudio sigue visible y con el mismo texto (las huellas se recalculan en Supabase).
+  - **Cada número de la ficha figura en los informes o en las fechas de los estudios incluidos.**
+  - Si la ficha se rechaza, el paciente queda en espera 6 horas (`patient_context_card_failures`).
+- **Seguridad:** Debian no recibe ninguna clave de Supabase. El instalador crea un token propio en `/etc/chely-ficha/ficha.env` (640, root:chelyapp). En Supabase se guarda solo su huella SHA-256 (secreto `CHELY_SERVER_TOKEN_SHA256`). La función entrega un paciente por pedido y solo con los estudios que el paciente puede ver (misma regla que la RLS `studies_patient_select`). Los registros no contienen texto médico.
+- Claude sigue armando la primera ficha cuando no hay ninguna, como respaldo si el servidor está apagado. Las actualizaciones las hace el servidor.
+- Aplicado: migración y función `ficha-servidor` v1. Falta instalar en Debian y cargar la huella del token.
+- **Observación (no tocado):** `debian/summary_sync_router.py` apunta a `upzfxgofbvtaazkraoim.supabase.co`, un proyecto distinto del de Chely (`ypxmqaseqslswotcffdu`) que está pausado. La réplica está apagada, pero hay que corregir la dirección antes de activarla.

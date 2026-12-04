@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 
 const [mod] = process.argv.slice(2);
-const { planContext, nextHashes, cleanCard, sha256Hex } = await import(pathToFileURL(mod).href);
+const { planContext, nextHashes, cleanCard, sha256Hex, unknownNumbers } = await import(pathToFileURL(mod).href);
 const ok = (name) => console.log("  OK:", name);
 
 const prev = [
@@ -43,4 +43,9 @@ const h = async (t) => sha256Hex(t);
 { assert.equal(cleanCard(""), null); assert.equal(cleanCard("x".repeat(12001)), null);
   assert.equal(cleanCard("  VALORES: Glucemia 98 mg/dL  \r\n"), "VALORES: Glucemia 98 mg/dL"); ok("ficha vacía o demasiado larga no se guarda"); }
 
+{ // Hecho por Claude · 2026-12-04 · control de números de fichas del servidor.
+  const fuentes = ["Glucemia 112 mg/dL (70 - 100). Hemoglobina 12,9 g/dL. Plaquetas 245.000 /mm3", "2026-10-01"];
+  assert.deepEqual(unknownNumbers("Glucemia (mg/dL; 70-100): 2026-10-01 112. Hb 12.9. Plaquetas 245000", fuentes), []); ok("acepta números copiados bien, con coma o punto");
+  assert.deepEqual(unknownNumbers("Glucemia: 2026-10-01 121", fuentes), ["121"]); ok("detecta un valor mal copiado (121 en vez de 112)");
+  assert.deepEqual(unknownNumbers("Hemoglobina 13,1", fuentes), ["13,1"]); ok("detecta un decimal inventado"); }
 console.log("TODAS LAS PRUEBAS DE LA FICHA PASARON");
