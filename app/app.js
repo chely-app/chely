@@ -431,7 +431,7 @@ async function pollHistoryEvaluation() {
       if (typeof updateHistoryEvaluationDisplay === 'function')
         updateHistoryEvaluationDisplay();
       else if (data.saved)
-        toast('La evaluación terminó. Abrí Mis estudios para ver el resultado.');
+        toast('La evaluación terminó. Abrí Inicio para ver el resultado.');
       else if (job?.status === 'failed')
         toast('La evaluación terminó con un error. Los avances quedaron guardados.');
     }
@@ -922,7 +922,8 @@ async function renderPatient() {
   if (!['estudios', 'estudio', 'subir', 'mi-estudio', 'medicos', 'cuenta', 'menores'].includes(state.page)
       || (state.page === 'menores' && !state.linkedMinors.length)) state.page = 'estudios';
   saveRoute();
-  const tabs = [['estudios', 'Mis estudios'], ['medicos', 'Mis médicos']];
+  // Hecho por Claude · 2026-12-04 · «Inicio»: la gente entra a entender un estudio, no a archivarlo.
+  const tabs = [['estudios', 'Inicio'], ['medicos', 'Mis médicos']];
   if (state.linkedMinors.length) tabs.push(['menores', 'Menores a cargo']);
   tabs.push(['cuenta', 'Mi cuenta']);
   shell(navFor(tabs));
@@ -965,11 +966,11 @@ async function patientStudies() {
   if (latestError) console.warn('No se pudo mostrar la ultima explicacion.');
   if (requestedEpoch !== navigationEpoch || state.page !== 'estudios' || requestedUser !== state.me?.id) return;
   const m = mainEl();
-  // Pantalla simple: un título claro y una acción principal.
-  m.append(h('div', { class: 'chely-studies-header' },
-    h('h1', {}, 'Mis estudios'),
-    h('button', { class: 'btn primary big', type: 'button',
-      onclick: () => go('subir') }, '+ Entender un estudio nuevo'))); // Hecho por Claude · 2026-12-04
+  // Hecho por Claude · 2026-12-04 · Al entrar, lo primero es subir el estudio para entenderlo, sin un
+  // botón intermedio. Las explicaciones anteriores quedan debajo («Tus explicaciones»).
+  const uploadHost = h('div', { class: 'chely-home-upload' });
+  patientUpload(uploadHost);
+  m.append(uploadHost);
   // Hecho por ChatGPT · 2026-11-02 · Trabajos persistentes en el servidor.
   // No depende de que el navegador permanezca abierto ni de la sección actual.
   const ownHistory = studies.filter(st => st.self_uploaded);
@@ -1240,7 +1241,7 @@ async function patientStudies() {
         historyCompletionNotices.set(overviewOwner, { saved: true, failed: false });
         showHistoryProgress();
       } else {
-        throw new Error('No se pudo verificar el trabajo. Consultá Mis estudios antes de reintentarlo.');
+        throw new Error('No se pudo verificar el trabajo. Consultá Inicio antes de reintentarlo.');
       }
     } catch (error) {
       // La respuesta puede perderse tras haber quedado el trabajo guardado.
@@ -1503,7 +1504,7 @@ async function patientStudies() {
   patientStudiesTab = active;
 
   const card = h('section', { class: 'card chely-simple-studies' },
-    h('h2', {}, 'Estudios guardados (' + studies.length + ')'));
+    h('h2', {}, 'Tus explicaciones (' + studies.length + ')')); // Hecho por Claude · 2026-12-04
   const filterTabs = h('div', {
     class: 'study-filter-tabs', role: 'group', 'aria-label': 'Elegir qué estudios ver'
   });
@@ -1539,9 +1540,8 @@ async function patientStudies() {
         ? item.suggestedDate ? 'Fecha sugerida: ' + fmtDate(item.suggestedDate)
           : 'Falta confirmar la fecha'
         : fmtDate(st.study_date);
-      const actionText = item.needsDetails ? 'Abrir para completar'
-        : st.self_uploaded && !st.report_text?.trim() ? 'Abrir para leer'
-          : 'Abrir estudio';
+      // Hecho por Claude · 2026-12-04 · Hablar de explicaciones, no de archivos.
+      const actionText = pending ? 'Explicar este estudio' : 'Ver la explicación';
       const button = h('button', { class: 'item chely-study-item', type: 'button',
           onclick: () => go(pending ? 'mi-estudio' : 'estudio', { studyId: st.id }) },
         h('span', { class: 'chely-study-item-title' }, item.title),
@@ -1552,7 +1552,7 @@ async function patientStudies() {
     if (!matching.length) {
       list.append(h('p', { class: 'muted study-list-empty' }, term
         ? 'No encontramos estudios con esa búsqueda.'
-        : !preparedStudies.length ? 'Todavía no tenés estudios. Tocá «Entender un estudio nuevo» para empezar.' // Hecho por Claude · 2026-12-04
+        : !preparedStudies.length ? 'Acá vas a encontrar las explicaciones de los estudios que subas.' // Hecho por Claude · 2026-12-04
         : active === 'completar' ? '¡Listo! No hay estudios con datos pendientes.'
         : 'No hay estudios en esta sección.'));
     }
@@ -1661,7 +1661,7 @@ async function patientStudy() {
   if (!s.first_viewed_at) sb.rpc('mark_study_viewed', { p_study: s.id });
   const names = await namesFor([s.doctor_id]);
   const m = mainEl();
-  m.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Mis estudios')));
+  m.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Inicio')));
   m.append(...studyView(s, names[s.doctor_id], studies.filter(x => x.status === 'publicado'), false));
   if (s.self_uploaded) m.append(h('div', { class: 'card' }, h('h2', {}, 'Este estudio'),
     h('div', { class: 'row' },
@@ -2129,8 +2129,10 @@ function filePicker(input, buttonLabel = 'Elegir archivo') {
 // sin perder la implementación existente ni modificar estudios ya cargados.
 const CHELY_SHOW_BULK_PDF_UPLOAD = false;
 
-function patientUpload() {
-  const m = mainEl();
+function patientUpload(host) {
+  // Hecho por Claude · 2026-12-04 · Se puede dibujar dentro de «Inicio» (host) o como página propia.
+  const m = host || mainEl();
+  const onUploadPage = () => state.page === 'subir' || (!!host && state.page === 'estudios');
   if (!uploadDraft) uploadDraft = { title: '', date: null, text: '', file: null, mode: 'foto', url: '' };
   let date = uploadDraft.date || null;
   const currentDraft = uploadDraft;
@@ -2209,26 +2211,26 @@ function patientUpload() {
           errorText(e) + '. Podés volver a la lista y corregirlo.'); }
       }
       if (uploadDraft === currentDraft) clearUploadDraft();
-      if (state.me?.id === ownerAtStart && state.page === 'subir'
+      if (state.me?.id === ownerAtStart && onUploadPage()
           && navigationEpoch === navAtStart) {
         // Hecho por Claude · 2026-12-04 · El paciente ya tocó «Explicar mi estudio»: se explica de corrido.
         go('mi-estudio', { studyId: st.id, autoExplain: true });
       } else {
         if (state.me?.id === ownerAtStart)
-          toast('El estudio terminó de subirse y está disponible en Mis estudios.');
-        if (state.page === 'subir') render();
+          toast('El estudio terminó de subirse. Lo encontrás en Inicio, en «Tus explicaciones».');
+        if (onUploadPage()) render();
       }
     } catch (e) {
       msg.className = 'alert bad'; msg.textContent = errorText(e);
-      if (state.page !== 'subir' || navigationEpoch !== navAtStart) toast('No se pudo completar la carga: ' + errorText(e));
+      if (!onUploadPage() || navigationEpoch !== navAtStart) toast('No se pudo completar la carga: ' + errorText(e));
     } finally {
       currentDraft.pending = false;
       btn.disabled = false; btn.textContent = 'Explicar mi estudio';
-      if (state.page === 'subir' && navigationEpoch !== navAtStart) render();
+      if (onUploadPage() && navigationEpoch !== navAtStart) render();
     }
   });
-  m.append(h('div', { class: 'row' },
-    h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Mis estudios')));
+  if (!host) m.append(h('div', { class: 'row' },
+    h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Inicio')));
   m.append(h('div', { class: 'card' },
     // Hecho por Claude · 2026-12-04 · Menos texto: qué hacer, en una frase.
     h('h1', {}, 'Entender un estudio'),
@@ -2418,8 +2420,8 @@ function patientUpload() {
         : 'Terminó la carga. ') +
         completed + ' PDF guardados y ' + failed + ' con errores. No se utilizó IA. ' +
         (temporaryFallback ? 'Revisá la conexión a Debian antes de continuar.' :
-          failed ? 'Revisá Mis estudios antes de volver a intentar los fallidos.' :
-          'Podés consultar cada estudio en Mis estudios.');
+          failed ? 'Revisá Inicio antes de volver a intentar los fallidos.' :
+          'Podés consultar cada estudio en Inicio.');
       if (completed) toast(completed + ' PDF guardados sin usar IA.');
     } finally {
       activeBatch = false;
@@ -2583,7 +2585,7 @@ async function patientOwnStudy() {
     if (!await saveText() || !await saveMetadata()) return;
     // Hecho por Claude · 2026-12-04 · animación de espera. La función «ia» guarda la explicación en el
     // servidor aunque se cierre la pantalla (comprobado el 2026-12-04), por eso se puede cerrar.
-    showReading(status, 'explicar', 'Puede tardar uno o dos minutos. Podés cerrar esta pantalla: la explicación va a quedar guardada en Mis estudios.');
+    showReading(status, 'explicar', 'Puede tardar uno o dos minutos. Podés cerrar esta pantalla: la explicación te va a quedar en Inicio, en «Tus explicaciones».');
     const done = busy(explainBtn, 'Escribiendo la explicación…');
     const { data, error } = await pendingOnce(runningStudyExplanations, 'adult:'+s.id,
       () => sb.functions.invoke('ia', { body: { action: 'explicar', study_id: s.id, force: false } }));
@@ -2596,10 +2598,10 @@ async function patientOwnStudy() {
     studyEditDrafts.delete(editKey);
     if (state.page === 'mi-estudio' && state.studyId === s.id
       && navigationEpoch === navAtStart) go('estudio', { studyId: s.id });
-    else toast('Chely terminó de explicar el estudio. Ya está en Mis estudios.');
+    else toast('Chely terminó de explicar el estudio. Lo encontrás en Inicio, en «Tus explicaciones».');
   };
   explainBtn.addEventListener('click', explainStudy);
-  m.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Mis estudios')));
+  m.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Inicio')));
   // Hecho por Claude · 2026-12-04 · Pantalla simple: arriba solo el botón «Explicar mi estudio» y el
   // estado; nombre, fecha, texto y opciones avanzadas quedan en «Ver o corregir los datos».
   // Se abre sola cuando el paciente viene a corregir, o cuando falta la fecha.
@@ -2609,9 +2611,9 @@ async function patientOwnStudy() {
       h('label', { class: 'field', for: 'own-title' }, 'Nombre del estudio', metaTitle),
       h('div', { class: 'field' }, h('label', { for: 'own-date' }, 'Fecha del estudio'), metaPicker)),
     metadataNote,
-    s.file_path ? h('div', { class: 'row' }, h('span', { class: 'grow muted' }, 'Archivo: ' + (s.file_name || 'informe')), h('button', { class: 'btn quiet sm', onclick: () => openOriginal(s) }, 'Ver archivo'), readBtn) : null,
-    h('label', { class: 'field', for: 'own-report' }, 'Texto del informe ', h('span', { class: 'hint' }, 'Es lo que lee Chely. Si ves un error, corregilo antes de explicar.'), report),
-    h('div', { class: 'row' }, saveWithoutAI));
+    // Hecho por Claude · 2026-12-04 · Sin «Leer/Guardar sin explicar»: nadie sube un estudio para archivarlo.
+    s.file_path ? h('div', { class: 'row' }, h('span', { class: 'grow muted' }, 'Archivo: ' + (s.file_name || 'informe')), h('button', { class: 'btn quiet sm', onclick: () => openOriginal(s) }, 'Ver archivo')) : null,
+    h('label', { class: 'field', for: 'own-report' }, 'Texto del informe ', h('span', { class: 'hint' }, 'Es lo que lee Chely. Si ves un error, corregilo y tocá «Explicar mi estudio».'), report));
   m.append(h('div', { class: 'card' },
     h('h1', {}, pending ? 'Tu estudio' : s.title),
     pending ? h('p', { class: 'muted' }, 'Tocá el botón y Chely lee el informe y te lo explica.') : null,

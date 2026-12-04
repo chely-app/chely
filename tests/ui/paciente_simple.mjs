@@ -21,9 +21,9 @@ async function login() {
   await p.click('button:has-text("Acepto")').catch(() => {}); await p.waitForTimeout(800);
   return p;
 }
-{ // PDF con fecha en el nombre: un solo toque después de elegirlo.
+{ // PDF con fecha en el nombre: un solo toque después de elegirlo. La carga ya está en Inicio.
   const p = await login();
-  await p.click('text=Entender un estudio nuevo');
+  await p.screenshot({ path: out + '/simple-0-inicio.png', fullPage: true });
   await p.click('text=Elegir un PDF');
   await p.setInputFiles('#up-pdf', pdfPath);
   await p.click('button:has-text("Explicar mi estudio")');
@@ -33,7 +33,6 @@ async function login() {
 }
 { // Foto sin fecha en el informe ni en el nombre: se pide solo la fecha.
   const p = await login();
-  await p.click('text=Entender un estudio nuevo');
   await p.setInputFiles('#up-gallery', pngPath);
   await p.click('button:has-text("Explicar mi estudio")');
   await p.waitForSelector('text=el informe no dice la fecha', { timeout: 15000 });

@@ -240,3 +240,7 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - **Resultado:** primero la explicación y «Tus valores» con su evolución; después las opciones para compartir.
 - **Letra grande:** las opciones se apilan y ya no desbordan la pantalla.
 - **Pruebas:** `tests/ui/paciente_simple.mjs` (PDF → explicación en un toque; foto sin fecha → pide solo la fecha) pasa con el Supabase simulado. Capturas revisadas a 390 px, con letra normal y máxima.
+- **Ajuste pedido por Guido (mismo día):** «nadie quiere guardar un estudio en una app; lo suben para tener la explicación».
+  - La pestaña «Mis estudios» pasa a ser **«Inicio»**. Al entrar se ve directamente la carga del estudio (`patientUpload(host)` dibujado dentro de Inicio), sin botón intermedio.
+  - La lista se llama **«Tus explicaciones»** y sus botones dicen «Ver la explicación» o «Explicar este estudio».
+  - El paciente ya no ve «Leer y guardar sin explicar» ni «Guardar datos sin explicar». Los médicos no cambian.
