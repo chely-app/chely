@@ -186,3 +186,9 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - Si al armar la ficha la respuesta se corta, se reintenta una vez sin ficha para que el paciente reciba la explicación.
 - **Gasto oculto corregido:** las respuestas cortadas o rechazadas se cobran igual, pero antes no se registraban en `ai_usage`. Ahora se registran.
 - Desplegada como función `ia` versión 21.
+
+## 2026-12-04 — Hecho por Claude (máximo de tokens de la explicación 16000 → 32000; función `ia` v22)
+**Archivos:** `supabase/functions/_shared/claude.ts`, `tests/ia/claude.test.mjs`.
+- Un hemograma largo (6.783 tokens de entrada) usó los 16.000 tokens de salida y la explicación quedó cortada. El razonamiento interno de Haiku 5.5 cuenta dentro de ese máximo, y el problema existía antes de la ficha.
+- Se sube el máximo a 32.000 (Haiku 5.5 admite hasta 128K). Solo se cobra lo que se usa.
+- Verificado: al cerrar la pestaña durante la explicación, la función siguió corriendo hasta terminar (el gasto quedó registrado a las 10:58:35). Falta confirmar con una explicación completa que el resultado se guarda y aparece al volver.

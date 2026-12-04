@@ -263,7 +263,9 @@ export async function explain(
   if (!input.estudio.texto.trim()) throw new ChelyAIError("El estudio no tiene texto. Cargá o pegá el informe primero.", 400);
   const message = await call(client, {
     model: MODEL,
-    max_tokens: 16000,
+    // Hecho por Claude · 2026-12-04 · 16000 cortaba laboratorios largos (el razonamiento interno
+    // cuenta dentro de este máximo). Haiku 5.5 admite hasta 128K; solo se cobra lo que se usa.
+    max_tokens: 32000,
     output_config: {
       effort: "high",
       format: { type: "json_schema", schema: input.pedirFicha ? EXPLANATION_SCHEMA_WITH_CARD : EXPLANATION_SCHEMA },

@@ -37,6 +37,7 @@ const sample = { aviso_urgente: "", explicacion: "## Qué dice tu estudio\n- Glu
     anteriores: [{ titulo: "Análisis previo", fecha: "2026-03-01", texto: "Glucemia 101 mg/dL" }], edad: 72, revisadoPorMedico: true });
   const b = calls[0].body;
   assert.equal(b.model, "claude-haiku-5-5"); ok("usa claude-haiku-5-5");
+  assert.equal(b.max_tokens, 32000); ok("explicación con margen de 32000 tokens (laboratorios largos)");
   assert.equal(b.fallbacks, undefined); ok("sin fallback: Haiku no lo admite");
   assert.equal(b.output_config.format.type, "json_schema"); assert.equal(b.output_config.effort, "high"); ok("pide JSON estructurado con esfuerzo alto");
   assert.equal(b.thinking, undefined); assert.equal(b.temperature, undefined); ok("sin parámetros que el modelo rechaza");
