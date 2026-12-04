@@ -24,8 +24,11 @@ async function login() {
 { // PDF con fecha en el nombre: un solo toque después de elegirlo. La carga ya está en Inicio.
   const p = await login();
   await p.screenshot({ path: out + '/simple-0-inicio.png', fullPage: true });
-  await p.click('text=Elegir un PDF');
-  await p.setInputFiles('#up-pdf', pdfPath);
+  // Tocar la tarjeta abre directamente el selector de archivos del celular.
+  const [pdfChooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Elegir un PDF')]);
+  await pdfChooser.setFiles(pdfPath);
+  await p.waitForSelector('.study-picked >> text=escaneo 18 11.pdf');
+  ok('«Elegir un PDF» abre el selector y muestra el archivo elegido');
   await p.click('button:has-text("Explicar mi estudio")');
   await p.waitForSelector('text=sin revisión médica', { timeout: 15000 });
   ok('PDF → «Explicar mi estudio» → explicación, sin pantallas intermedias');
@@ -33,7 +36,11 @@ async function login() {
 }
 { // Foto sin fecha en el informe ni en el nombre: se pide solo la fecha.
   const p = await login();
-  await p.setInputFiles('#up-gallery', pngPath);
+  const [photoChooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('text=Sacar una foto')]);
+  await photoChooser.setFiles(pngPath);
+  await p.waitForSelector('.study-picked-img');
+  ok('«Sacar una foto» abre cámara/galería y muestra la vista previa');
+  await p.screenshot({ path: out + '/simple-1b-vista-previa.png', fullPage: true });
   await p.click('button:has-text("Explicar mi estudio")');
   await p.waitForSelector('text=el informe no dice la fecha', { timeout: 15000 });
   if (!await p.$eval('.study-data-panel', d => d.open)) throw new Error('El panel de datos debería abrirse para elegir la fecha');

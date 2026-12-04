@@ -1888,10 +1888,38 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
   // enlace quedan detrás de «Otras formas», para no abrumar con cuatro opciones.
   const simple = !!settings.simple;
   let showAll = !simple || draft.mode === 'texto' || draft.mode === 'enlace';
+  // Hecho por Claude · 2026-12-04 · Modo simple: tocar «Sacar una foto» abre directo el menú del
+  // celular (cámara o galería) y «Elegir un PDF» abre el selector de archivos. Después se ve una vista
+  // previa de lo elegido, para notar una foto movida o un archivo equivocado antes de explicar.
+  const picked = h('div', { class: 'study-picked', role: 'status', 'aria-live': 'polite' });
+  let previewUrl = null;
+  const updatePreview = () => {
+    if (!simple) return;
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+    const f = mode === 'foto' ? (gallery.files?.[0] || draft.file) : mode === 'pdf' ? (pdf.files?.[0] || draft.file) : null;
+    picked.replaceChildren();
+    if (!f) {
+      picked.append(h('p', { class: 'muted' }, mode === 'pdf'
+        ? 'Tocá «Elegir un PDF» para buscar el archivo del informe.'
+        : 'Tocá «Sacar una foto»: podés usar la cámara o elegir una foto que ya tengas.'));
+      return;
+    }
+    if (f.type && f.type.startsWith('image/')) {
+      previewUrl = URL.createObjectURL(f);
+      picked.append(h('img', { src: previewUrl, alt: 'Foto del informe que elegiste', class: 'study-picked-img' }),
+        h('p', {}, 'Esta es la foto que elegiste. Si se ve borrosa o cortada, tocá «Sacar una foto» otra vez.'));
+    } else {
+      picked.append(h('p', {}, '📄 ' + f.name),
+        h('p', { class: 'muted small' }, 'Si no es este, tocá «Elegir un PDF» otra vez.'));
+    }
+  };
+  if (simple) { gallery.setAttribute('accept', 'image/*'); gallery.removeAttribute('multiple'); }
   const moreModes = h('button', { type: 'button', class: 'link study-more-modes',
     onclick: () => { showAll = true; render(); } }, 'Otras formas: pegar el texto o usar un enlace');
   const root = h('div', { class: 'study-source' }, h('h2', {}, simple ? '¿Cómo tenés el informe?' : '¿Cómo querés enviar tu estudio?'), options, simple ? moreModes : null, body, selectedInfo);
   const updateFileInfo = () => {
+    updatePreview();
+    if (simple && (mode === 'foto' || mode === 'pdf')) { selectedInfo.textContent = ''; return; }
     if (allowMultiple && mode==='foto' && photoPages.length) {
       selectedInfo.textContent=photoPages.length + ' foto(s) seleccionada(s) como páginas de un estudio.';
       return;
@@ -1910,7 +1938,7 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
       button.hidden = !showAll && !['foto', 'pdf'].includes(STUDY_UPLOAD_MODES[i].id);
     });
     if (simple) moreModes.hidden = showAll;
-    body.replaceChildren(panels[mode]);
+    body.replaceChildren(simple && (mode === 'foto' || mode === 'pdf') ? picked : panels[mode]);
     draft.mode = mode;
     updateFileInfo();
     root.dispatchEvent(new CustomEvent('study-method-change', { detail: { mode } }));
@@ -1923,6 +1951,9 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
           photo.value = ''; gallery.value = ''; pdf.value = '';
         }
         render();
+        // Hecho por Claude · 2026-12-04 · Abrir directamente el selector del celular.
+        if (simple && item.id === 'foto') gallery.click();
+        if (simple && item.id === 'pdf') pdf.click();
       } },
       h('span', { class: 'study-method-icon', 'aria-hidden': 'true' }, item.icon),
       h('strong', {}, item.name),
@@ -1944,12 +1975,14 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
     }
   });
   pdf.addEventListener('change', () => { draft.file = pdf.files?.[0] || null; updateFileInfo(); });
+  // En modo simple los selectores no se ven: quedan ocultos dentro del componente y se abren desde las tarjetas.
+  if (simple) root.append(h('div', { class: 'study-hidden-inputs', hidden: true }, gallery, pdf));
   render(); redrawPhotos();
   return {
     root, getMode: () => mode, getText: () => report.value.trim(),
     getPhotos: () => allowMultiple && mode==='foto' ? photoPages.slice() : [],
     getFile: () => mode === 'foto'
-      ? (allowMultiple ? photoPages[0]||null : photo.files?.[0] || gallery.files?.[0] || draft.file || null)
+      ? (allowMultiple ? photoPages[0]||null : (simple ? null : photo.files?.[0]) || gallery.files?.[0] || draft.file || null)
       : mode === 'pdf' ? (pdf.files?.[0] || draft.file || null)
       : mode === 'enlace' ? imported : null,
     getLink: () => url.value.trim()

@@ -772,3 +772,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .study-photo-options { grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); }
 .study-method-grid { grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); }
 .study-source-panel p { overflow-wrap: anywhere; }
+/* Hecho por Claude · 2026-12-04 · Vista previa de la foto o el PDF elegido. */
+.study-picked { background: var(--bg); border: 1px solid var(--line); border-radius: .9rem; padding: 1rem; display: grid; gap: .6rem; }
+.study-picked-img { max-width: 100%; max-height: 16rem; object-fit: contain; border-radius: .6rem; border: 1px solid var(--line); background: #fff; justify-self: center; }
