@@ -259,6 +259,8 @@ Prepará el borrador de explicación del informe actual.${input.pedirFicha ? ' A
 export async function explain(
   client: Anthropic,
   input: ExplainInput,
+  // Hecho por Claude · 2026-12-04 · esfuerzo configurable para comparar costo y calidad (por defecto "high").
+  effort: "high" | "medium" | "low" = "high",
 ): Promise<{ result: Explanation; usage: Anthropic.Beta.BetaUsage }> {
   if (!input.estudio.texto.trim()) throw new ChelyAIError("El estudio no tiene texto. Cargá o pegá el informe primero.", 400);
   const message = await call(client, {
@@ -267,7 +269,7 @@ export async function explain(
     // cuenta dentro de este máximo). Haiku 5.5 admite hasta 128K; solo se cobra lo que se usa.
     max_tokens: 32000,
     output_config: {
-      effort: "high",
+      effort,
       format: { type: "json_schema", schema: input.pedirFicha ? EXPLANATION_SCHEMA_WITH_CARD : EXPLANATION_SCHEMA },
     },
     system: [{ type: "text", text: EXPLAIN_SYSTEM, cache_control: { type: "ephemeral" } }],
