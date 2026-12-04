@@ -761,3 +761,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 @keyframes rd-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 @keyframes rd-write { 0% { stroke-dashoffset: 46; } 60%, 100% { stroke-dashoffset: 0; } }
 @keyframes rd-dots { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+
+/* Hecho por Claude · 2026-12-04 · Pantalla simple del estudio: datos y opciones avanzadas plegados. */
+.study-data-panel { border: 1px solid var(--line); border-radius: .9rem; padding: .4rem 1rem; margin: 1.1rem 0 .8rem; background: var(--surface); }
+.study-data-panel > summary { cursor: pointer; font-weight: 700; min-height: 2.8rem; display: flex; align-items: center; color: var(--accent-strong); }
+.study-data-panel[open] > summary { margin-bottom: .6rem; }
+.study-data-panel > * + * { margin-top: .8rem; }
+.study-more-modes { display: block; margin: .8rem 0 .4rem; font-size: 1rem; text-align: left; }
+/* Hecho por Claude · 2026-12-04 · Con letra grande, las opciones se apilan en vez de desbordar la pantalla. */
+.study-photo-options { grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); }
+.study-method-grid { grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); }
+.study-source-panel p { overflow-wrap: anywhere; }

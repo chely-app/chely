@@ -31,7 +31,7 @@
     if (table === 'care_links') return db.care_links.filter(c => c.doctor_id === u || c.patient_id === u);
     if (table === 'invitations') return db.invitations.filter(i => i.doctor_id === u);
     if (table === 'access_log') return db.access_log.filter(l => l.patient_id === u);
-    return db[table];
+    return db[table] || (db[table] = []); // Hecho por Claude · 2026-12-04 · tablas nuevas vacías
   };
   const log = (patient, study, action) => db.access_log.push({ actor_id: uid(), patient_id: patient, study_id: study, action, at: new Date().toISOString() });
   function query(table) {
@@ -57,7 +57,7 @@
       let rows;
       if (q.op === 'insert') {
         const row = { id: 'st' + Math.random().toString(16).slice(2, 8), status: 'borrador', self_uploaded: false, explanation: '', glossary: [], lab_values: [], doctor_note: '', file_path: null, published_at: null, first_viewed_at: null, feedback: null, created_at: new Date().toISOString(), ...q.payload };
-        db[table].push(row); log(row.patient_id, row.id, 'estudio_creado'); persist(); rows = [row];
+        (db[table] = db[table] || []).push(row); log(row.patient_id, row.id, 'estudio_creado'); persist(); rows = [row];
       } else {
         rows = visible(table).filter(r => q.filters.every(f => f(r)));
         if (q.op === 'update') {
@@ -108,7 +108,7 @@
           async updateUser() { return { error: null }; },
         },
         from: query,
-        async rpc(name, args) { try { const data = rpcs[name](args || {}); persist(); return { data: data ?? null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } },
+        async rpc(name, args) { try { const data = rpcs[name] ? rpcs[name](args || {}) : (name === 'minor_list' ? [] : null); persist(); return { data: data ?? null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } },
         storage: { from() { return {
           async upload() { return { error: null }; }, async remove() { return { error: null }; },
           async createSignedUrl() { return { data: { signedUrl: 'about:blank' }, error: null }; } }; } },
@@ -120,6 +120,12 @@
             valores: [{ nombre: 'Glucemia en ayunas', valor: 112, valor_texto: '112', unidad: 'mg/dL', referencia_texto: '70 - 100', ref_min: 70, ref_max: 100 },
               { nombre: 'Hemoglobina', valor: 12.9, valor_texto: '12,9', unidad: 'g/dL', referencia_texto: '12 - 16', ref_min: 12, ref_max: 16 }] }, error: null };
           if (name === 'ia') return { data: { text: 'Glucemia en ayunas: 112 mg/dL (VR 70 - 100)\nHemoglobina: 12,9 g/dL (VR 12 - 16)' }, error: null };
+          // Hecho por Claude · 2026-12-04 · subida de archivos al servidor (función «archivo»).
+          if (name === 'archivo' && body instanceof FormData && body.get('action') === 'upload') {
+            const st = db.studies.find(x => x.id === body.get('study_id'));
+            if (st) { const f = body.get('file'); Object.assign(st, { storage_backend: 'debian', storage_file_id: 'f' + Date.now(), file_path: 'debian:' + st.id, file_name: f && f.name, file_type: f && f.type }); persist(); }
+            return { data: { ok: true }, error: null };
+          }
           return { data: { ok: true }, error: null };
         } },
       };
