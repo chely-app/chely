@@ -57,7 +57,7 @@ const sample = { aviso_urgente: "", explicacion: "## Qué dice tu estudio\n- Glu
 { // Respuesta cortada.
   const { client } = fakeClient(() => [200, msg('{"explic', "max_tokens")]);
   await assert.rejects(explain(client, { estudio: { titulo: "x", fecha: "2026-10-01", texto: "x" }, anteriores: [], edad: null, revisadoPorMedico: true }),
-    (e) => e instanceof ChelyAIError && /incompleta/.test(e.message)); ok("respuesta incompleta → error claro");
+    (e) => e instanceof ChelyAIError && /incompleta/.test(e.message) && e.incompleta === true && e.usage.output_tokens === 50); ok("respuesta incompleta → error claro, marcada y con el gasto");
 }
 { // Errores HTTP.
   for (const [status, re] of [[401, /clave/], [429, /muchos pedidos/], [400, /no aceptó/], [529, /no respondió/]]) {

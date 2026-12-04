@@ -178,3 +178,11 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - **Corrección menor:** `20261102184500_patient_history_summary.sql` tenía `end;$;` (faltaba un `$`) y las pruebas de la base no corrían. En producción la función ya existe correctamente; el cambio es solo del archivo. `tests/db/tests.sql` sigue fallando más adelante (`permission denied for table access_log`), problema previo no tocado.
 - **Aplicado el 2026-12-04** con confirmación de Guido: migración `patient_context_cards` en Supabase (permisos verificados: solo `postgres` y `service_role`) y función `ia` versión 20 (antes de desplegar se comprobó que la versión 19 publicada coincidía con `main`).
 - **Pendiente:** probar con una cuenta real; `ia-menores` todavía no usa la ficha; más adelante el servidor Debian podrá rearmar fichas localmente (`built_by='debian'`) sin costo de API.
+
+## 2026-12-04 — Hecho por Claude (corrección: respuesta cortada al usar la ficha; función `ia` v21)
+**Archivos:** `supabase/functions/ia/index.ts`, `supabase/functions/_shared/claude.ts`, `tests/ia/claude.test.mjs`.
+- **Qué pasó:** con la v20, la primera explicación del paciente de prueba (113 estudios) armó bien la ficha (111.459 tokens de entrada, 6.020 de salida, ficha de 6.655 caracteres). La segunda, que ya usaba la ficha y además pedía actualizarla, superó el máximo de tokens y el paciente vio «La respuesta de la IA quedó incompleta».
+- **Corrección:** Claude ya no actualiza una ficha vigente; solo la arma cuando no hay ninguna. Con ficha vigente recibe la ficha y solo los estudios nuevos completos, y escribe únicamente la explicación. La actualización de la ficha queda para el servidor Debian (próximo paso).
+- Si al armar la ficha la respuesta se corta, se reintenta una vez sin ficha para que el paciente reciba la explicación.
+- **Gasto oculto corregido:** las respuestas cortadas o rechazadas se cobran igual, pero antes no se registraban en `ai_usage`. Ahora se registran.
+- Desplegada como función `ia` versión 21.

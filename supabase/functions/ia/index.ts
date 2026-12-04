@@ -168,6 +168,16 @@ Deno.serve(withCors(async (req) => {
     if (count >= limit) return fail("Alcanzaste el máximo de " + limit + " operaciones de IA en 24 horas.", 429);
     return null;
   };
+  // Hecho por Claude · 2026-12-04 · Registrar el gasto de cada explicación, también las fallidas
+  // que la IA cobró igual (respuesta cortada o rechazada).
+  const recordUsage = async (usage?: { input_tokens: number; output_tokens: number }) => {
+    if (!usage) return;
+    const { error: usageError } = await admin.from("ai_usage").insert({
+      doctor_id: userId, kind: "explicar",
+      input_tokens: usage.input_tokens, output_tokens: usage.output_tokens
+    });
+    if (usageError) console.error("No se pudo registrar el gasto de explicacion");
+  };
   try {
     if (body.action === "transcribir") {
       // Reutilizar transcripcion previa sin pagar otra vez. "force" solo se
@@ -247,7 +257,10 @@ Deno.serve(withCors(async (req) => {
       revisadoPorMedico: !study.self_uploaded,
       salud,
       ficha: plan.card ? { texto: plan.card, incluyeActual: plan.cardIncludesCurrent } : undefined,
-      pedirFicha: useCard && (plan.mode === "ficha" || chars >= CARD_MIN_CONTEXT_CHARS),
+      // Hecho por Claude · 2026-12-04 · Claude solo ARMA la ficha cuando no hay una vigente.
+      // Con ficha vigente no se le pide actualizarla (eso la hacía pasarse del máximo de tokens):
+      // los estudios nuevos viajan completos hasta que el servidor Debian rearme la ficha.
+      pedirFicha: useCard && plan.mode === "completo" && chars >= CARD_MIN_CONTEXT_CHARS,
     };
     const previousUsed = cardStudies + anteriores.length;
     // La huella depende de los datos (estudio actual + huella de cada antecedente), no de si se
@@ -290,7 +303,19 @@ Deno.serve(withCors(async (req) => {
     }
     const denied = await checkUsage();
     if (denied) return denied;
-    const { result: fullResult, usage } = await explain(anthropic, input);
+    // Hecho por Claude · 2026-12-04 · Si al pedir la ficha la respuesta se corta, se registra
+    // el gasto y se reintenta una vez solo con la explicación, para no dejar al paciente sin ella.
+    let explained: Awaited<ReturnType<typeof explain>>;
+    try {
+      explained = await explain(anthropic, input);
+    } catch (e) {
+      if (!(input.pedirFicha && e instanceof ChelyAIError && e.incompleta)) throw e;
+      await recordUsage(e.usage);
+      console.error("ia: respuesta cortada al armar la ficha; se reintenta sin ficha");
+      input.pedirFicha = false;
+      explained = await explain(anthropic, input);
+    }
+    const { result: fullResult, usage } = explained;
     const { ficha_contexto: newCard, ...result } = fullResult; // La ficha no se devuelve al navegador.
     const explanation = (result.aviso_urgente
       ? "## Aviso importante del informe\n" + result.aviso_urgente + "\n\n" : "") + result.explicacion;
@@ -307,11 +332,7 @@ Deno.serve(withCors(async (req) => {
     const { error: updateError } = await admin.from("studies").update(updateData)
       .eq("id", study.id).eq("patient_id", study.patient_id);
     if (updateError) throw new ChelyAIError("La IA respondió, pero no pudimos guardar la explicación.", 503);
-    const { error: usageError } = await admin.from("ai_usage").insert({
-      doctor_id: userId, kind: "explicar",
-      input_tokens: usage.input_tokens, output_tokens: usage.output_tokens
-    });
-    if (usageError) console.error("No se pudo registrar el gasto de explicacion");
+    await recordUsage(usage);
     await saveLatest(explanation, result.glosario, result.valores);
     // Hecho por Claude · 2026-12-04 · Guardar la ficha actualizada. Si falla, la explicación igual
     // se entrega: la próxima vez se usa la ficha anterior o el modo completo.
@@ -329,6 +350,7 @@ Deno.serve(withCors(async (req) => {
       previous_available: available, previous_unread: missing, reused: false
     });
   } catch (e) {
+    if (e instanceof ChelyAIError && e.usage && body.action === "explicar") await recordUsage(e.usage);
     if (e instanceof ChelyAIError) return fail(e.message, e.status);
     console.error("ia: error inesperado", e instanceof Error ? e.name : typeof e);
     return fail("Ocurrió un error inesperado. Probá de nuevo.", 500);

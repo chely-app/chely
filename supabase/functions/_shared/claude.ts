@@ -7,6 +7,10 @@ import Anthropic from "@anthropic-ai/sdk";
 export const MODEL = "claude-haiku-5-5";
 
 export class ChelyAIError extends Error {
+  // Hecho por Claude · 2026-12-04 · usage: tokens ya cobrados aunque la respuesta no sirva
+  // (para registrarlos igual); incompleta: la IA llegó al máximo de tokens.
+  usage?: Anthropic.Beta.BetaUsage;
+  incompleta = false;
   constructor(message: string, public status = 502) {
     super(message);
   }
@@ -157,10 +161,15 @@ function textOf(message: Anthropic.Beta.BetaMessage): string {
 
 function checkStop(message: Anthropic.Beta.BetaMessage) {
   if (message.stop_reason === "refusal") {
-    throw new ChelyAIError("La IA no pudo procesar este informe. Probá de nuevo o revisá el texto.", 422);
+    const e = new ChelyAIError("La IA no pudo procesar este informe. Probá de nuevo o revisá el texto.", 422);
+    e.usage = message.usage;
+    throw e;
   }
   if (message.stop_reason === "max_tokens") {
-    throw new ChelyAIError("La respuesta de la IA quedó incompleta. Probá de nuevo.", 502);
+    const e = new ChelyAIError("La respuesta de la IA quedó incompleta. Probá de nuevo.", 502);
+    e.usage = message.usage;
+    e.incompleta = true;
+    throw e;
   }
 }
 
