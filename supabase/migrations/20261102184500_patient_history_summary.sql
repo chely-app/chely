@@ -30,7 +30,7 @@ begin
   end if;
   delete from public.patient_history_summaries where patient_id=new.patient_id;
   return new;
-end;$;
+end;$$; -- Hecho por Claude · 2026-12-04 · faltaba un $ (las pruebas de la base no corrían)
 revoke all on function public.chely_invalidate_history_summary_on_change()
   from public, anon, authenticated;
 create trigger chely_studies_invalidate_history_summary

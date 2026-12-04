@@ -162,3 +162,18 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - Para estudios que ya tienen una fila guardada en Supabase, F5 recupera la pantalla y los datos confirmados del servidor. Refrescar/cerrar la pestaña DURANTE una subida de red puede interrumpirla: la continuidad en segundo plano se garantiza para navegación interna, no al cerrar el documento.
 - Mantener todos los cambios de autoría identificados como «Hecho por ChatGPT».
 - Pendiente prueba manual de navegación, sesión, F5, formularios y subidas reales en Chrome/Android/iOS.
+
+## 2026-12-04 — Hecho por Claude (ficha de contexto por paciente para abaratar explicaciones)
+**Archivos:** `supabase/functions/_shared/context_card.ts` (nuevo), `supabase/functions/_shared/claude.ts`, `supabase/functions/ia/index.ts`, `supabase/migrations/20261204120000_patient_context_cards.sql` (nueva), `tests/ia/context_card.test.mjs` (nuevo), `tests/ia/claude.test.mjs`, `tests/db/context_cards.sql` (nuevo), `tests/db/run.sh`.
+- **Problema:** para explicar un estudio, la función `ia` mandaba a Claude hasta 150 estudios anteriores (hasta 210.000 caracteres). Con el paciente de prueba de 113 estudios eso son ~200.000 caracteres (~60.000 tokens) por explicación, y crece con cada estudio nuevo.
+- **Solución:** tabla `patient_context_cards` con una **ficha interna por paciente** (VALORES con fecha, HALLAZGOS y lista de ESTUDIOS incluidos, máx. 5.000 caracteres pedidos / 12.000 aceptados) y la huella SHA-256 del texto de cada estudio incluido.
+  - Si la ficha está vigente, Claude recibe **la ficha + solo los estudios que todavía no están en ella** + el informe actual, y devuelve la ficha actualizada en el mismo pedido (campo `ficha_contexto`, sin llamada extra).
+  - Si no hay ficha, o un estudio incluido se borró, cambió de texto o dejó de ser visible, se usa el modo anterior (todos los estudios) y la ficha se rearma.
+  - La ficha se crea recién cuando los antecedentes superan 30.000 caracteres: con pocos estudios es más barato mandarlos completos, porque escribir la ficha cuesta tokens de salida.
+  - Solo aplica al **paciente con sus propios estudios**. Los médicos siguen con el modo anterior, para que la ficha no mezcle lo que ve cada uno.
+  - La ficha **no se devuelve al navegador** y ningún usuario puede leerla (RLS sin políticas; solo `service_role`).
+- **Privacidad:** un trigger borra la ficha en el acto si se elimina un estudio incluido o cambia su texto; se borra en cascada al eliminar la cuenta.
+- **Reutilización:** la huella `ai_context_sha256` ahora depende de los datos (estudio actual + huella de cada antecedente), no de cómo se mandaron. Pedir otra vez la misma explicación sigue sin cobrarse. Cambió la versión de la huella (`context-20261204-v2`), así que las explicaciones anteriores se regeneran solo si se vuelven a pedir.
+- **Pruebas:** `node tests/ia/context_card.test.mjs` (8 casos) y casos nuevos en `tests/ia/claude.test.mjs` (pasan con un SDK simulado); `tests/db/run.sh context_cards.sql` (permisos, trigger y cascada) pasa en Postgres 16.
+- **Corrección menor:** `20261102184500_patient_history_summary.sql` tenía `end;$;` (faltaba un `$`) y las pruebas de la base no corrían. En producción la función ya existe correctamente; el cambio es solo del archivo. `tests/db/tests.sql` sigue fallando más adelante (`permission denied for table access_log`), problema previo no tocado.
+- **Pendiente:** aplicar la migración y desplegar `ia` en Supabase (requiere confirmación del equipo); probar con una cuenta real; `ia-menores` todavía no usa la ficha; más adelante el servidor Debian podrá rearmar fichas localmente (`built_by='debian'`) sin costo de API.

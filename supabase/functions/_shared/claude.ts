@@ -30,6 +30,7 @@ export interface Explanation {
   explicacion: string;
   glosario: GlossaryEntry[];
   valores: LabValue[];
+  ficha_contexto?: string; // Hecho por Claude · 2026-12-04 · solo cuando se pide (pedirFicha)
 }
 export interface StudyForAI {
   titulo: string;
@@ -42,6 +43,9 @@ export interface ExplainInput {
   edad: number | null;
   revisadoPorMedico: boolean;
   salud?: { altura_cm: number | null; peso_kg: number | null; alergias: string[]; grupo_sanguineo: string | null };
+  // Hecho por Claude · 2026-12-04 · ficha de contexto: resume estudios anteriores para no reenviarlos.
+  ficha?: { texto: string; incluyeActual: boolean };
+  pedirFicha?: boolean;
 }
 
 const nullableNumber = { anyOf: [{ type: "number" }, { type: "null" }] };
@@ -88,6 +92,19 @@ export const EXPLANATION_SCHEMA = {
   },
 } as const;
 
+// Hecho por Claude · 2026-12-04 · Mismo esquema + la ficha de contexto actualizada (uso interno).
+export const EXPLANATION_SCHEMA_WITH_CARD = {
+  ...EXPLANATION_SCHEMA,
+  required: [...EXPLANATION_SCHEMA.required, "ficha_contexto"],
+  properties: {
+    ...EXPLANATION_SCHEMA.properties,
+    ficha_contexto: {
+      type: "string",
+      description: "Ficha interna de contexto actualizada (no la lee el paciente). Texto plano, máximo 5000 caracteres.",
+    },
+  },
+} as const;
+
 export const EXPLAIN_SYSTEM = `Sos Chely. Ayudás a pacientes adultos, muchos de ellos mayores, a entender informes médicos ESCRITOS. Según <modo>, tu texto lo revisa un médico antes de que lo lea el paciente, o lo lee el paciente directamente.
 
 Escribí en español rioplatense (vos), cálido, claro y con frases cortas. Explicá cada término técnico la primera vez que aparece.
@@ -97,6 +114,7 @@ Reglas:
 - El informe actual es la evidencia principal. Los estudios anteriores sirven de contexto y para comparar valores con sus fechas.
 - Los datos personales de salud declarados pueden ser antiguos o incompletos: utilizalos solo como contexto, nunca para diagnosticar ni calcular recomendaciones de dosis.
 - Si los antecedentes se recortaron o no se leyeron, reconocé las limitaciones de la comparación.
+- <ficha_de_contexto>, si aparece, es un resumen de estudios anteriores hecho por Chely: usala como antecedente, igual que los estudios anteriores. No supongas datos que no figuren. Si dice incluye_informe_actual="sí", ya contiene el informe actual: no lo compares consigo mismo.
 - Copiá exactamente cifras, unidades, fechas, negaciones ("no se observa") e incertidumbres ("compatible con", "probable", "a descartar"). Una sospecha no es un diagnóstico.
 - No diagnostiques, no des pronósticos, no deduzcas gravedad ni indiques cambios de medicación, dosis o tratamientos. Podés explicar para qué se usa en general un tratamiento, aclarando que no es una indicación personal.
 - Hallazgos delicados: con tacto, sin alarmar y sin ocultarlos.
@@ -115,7 +133,13 @@ Largo: 200 a 550 palabras.
 
 "aviso_urgente": si el informe tiene una indicación urgente expresa (por ejemplo "consultar de inmediato"), copiala tal cual; si no, dejalo vacío.
 "glosario": hasta 12 términos técnicos que usaste en la explicación, escritos exactamente igual que en el texto.
-"valores": cada valor numérico de laboratorio del informe actual con su rango de referencia; ref_min/ref_max en números (por ejemplo "deseable < 200" es ref_max 200, ref_min null). Si es un estudio de imágenes sin valores, devolvé una lista vacía.`;
+"valores": cada valor numérico de laboratorio del informe actual con su rango de referencia; ref_min/ref_max en números (por ejemplo "deseable < 200" es ref_max 200, ref_min null). Si es un estudio de imágenes sin valores, devolvé una lista vacía.
+
+"ficha_contexto" (solo si se pide): registro interno para la próxima explicación; el paciente NO lo lee. Integrá la ficha anterior (si hay), los estudios anteriores recibidos y el informe actual. Texto plano, máximo 5000 caracteres, con estas tres secciones:
+VALORES: una línea por análisis, con nombre, unidad y rango de referencia, y cada resultado con su fecha del más viejo al más nuevo (ej. "Glucemia (mg/dL; 70-100): 2025-03-01 98; 2026-10-01 112").
+HALLAZGOS: hallazgos de estudios de imágenes u otros informes, con fecha, copiando la redacción del informe, con negaciones e incertidumbres.
+ESTUDIOS: fecha y título de cada estudio incluido.
+Sin interpretaciones, sin consejos y sin datos personales (nombre, DNI, dirección, médico). Si no entra todo, priorizá valores fuera de rango y resultados recientes, y conservá siempre el primer y el último resultado de cada análisis.`;
 
 export const TRANSCRIBE_PROMPT = `El archivo adjunto debería ser un INFORME MÉDICO ESCRITO (análisis, ecografía, radiografía, etc.).
 Transcribí todo el texto visible, tal cual, respetando renglones, números, unidades, signos (<, >, ±) y negaciones.
@@ -195,11 +219,15 @@ export async function transcribe(
 }
 
 export function buildExplainPrompt(input: ExplainInput): string {
+  // Hecho por Claude · 2026-12-04 · ficha de contexto en lugar de todos los antecedentes.
+  const ficha = input.ficha && input.ficha.texto.trim()
+    ? `<ficha_de_contexto incluye_informe_actual="${input.ficha.incluyeActual ? "sí" : "no"}">\n${input.ficha.texto.replace(/<\/?ficha_de_contexto/gi, "")}\n</ficha_de_contexto>\n`
+    : "";
   const anteriores = input.anteriores.length
     ? input.anteriores
       .map((s) => `<estudio_anterior titulo="${attr(s.titulo)}" fecha="${s.fecha}">\n${s.texto}\n</estudio_anterior>`)
       .join("\n")
-    : "Ninguno.";
+    : (ficha ? "Ninguno fuera de la ficha." : "Ninguno.");
   const modo = input.revisadoPorMedico
     ? "Borrador para que lo revise el médico antes de que lo lea el paciente."
     : "El paciente subió este estudio y lee la explicación directamente, SIN revisión médica.";
@@ -208,7 +236,7 @@ export function buildExplainPrompt(input: ExplainInput): string {
 <datos>
 <paciente edad="${input.edad ?? "no informada"}" />
 ${input.salud ? `<datos_de_salud_declarados>${JSON.stringify(input.salud)}</datos_de_salud_declarados>` : ""}
-<estudios_anteriores>
+${ficha}<estudios_anteriores${ficha ? ' nota="estudios que todavía no están en la ficha"' : ""}>
 ${anteriores}
 </estudios_anteriores>
 <informe_actual titulo="${attr(input.estudio.titulo)}" fecha="${input.estudio.fecha}">
@@ -216,7 +244,7 @@ ${input.estudio.texto}
 </informe_actual>
 </datos>
 
-Prepará el borrador de explicación del informe actual.`;
+Prepará el borrador de explicación del informe actual.${input.pedirFicha ? ' Además, completá "ficha_contexto".' : ""}`;
 }
 
 export async function explain(
@@ -227,7 +255,10 @@ export async function explain(
   const message = await call(client, {
     model: MODEL,
     max_tokens: 16000,
-    output_config: { effort: "high", format: { type: "json_schema", schema: EXPLANATION_SCHEMA } },
+    output_config: {
+      effort: "high",
+      format: { type: "json_schema", schema: input.pedirFicha ? EXPLANATION_SCHEMA_WITH_CARD : EXPLANATION_SCHEMA },
+    },
     system: [{ type: "text", text: EXPLAIN_SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: buildExplainPrompt(input) }],
   });
@@ -247,6 +278,8 @@ export async function explain(
       explicacion: parsed.explicacion,
       glosario: (parsed.glosario ?? []).slice(0, 12),
       valores: parsed.valores ?? [],
+      // Hecho por Claude · 2026-12-04 · ficha de contexto, solo si se pidió.
+      ...(input.pedirFicha && typeof parsed.ficha_contexto === "string" ? { ficha_contexto: parsed.ficha_contexto } : {}),
     },
     usage: message.usage,
   };
