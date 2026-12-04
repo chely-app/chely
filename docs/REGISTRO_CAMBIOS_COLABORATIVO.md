@@ -258,4 +258,5 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - **Qué:** `explain()` en `supabase/functions/_shared/claude.ts` acepta un tercer parámetro `effort` (por defecto `"high"`, así que nada cambia en producción).
 - **Prueba:** función temporal `prueba-esfuerzo` (ya desactivada, responde 410) que explicó 3 estudios reales (hemograma, tomografía y panel genético) con esfuerzo high y medium, usando la ficha de contexto. Se activó pg_net para invocarla con autorización de Guido.
 - **Resultado:** medium usó 54 % menos tokens de salida (17.192 vs 37.628 en total) y tardó la mitad (25 s vs 51 s en promedio). La calidad fue equivalente: mismos hallazgos, mismas cifras, mismas precauciones; medium copió los valores con coma, igual que el informe.
-- **Limpieza:** la tabla `tmp_prueba_esfuerzo` y pg_net se borran al terminar (pendiente de la confirmación de Guido en Supabase).
+- **Limpieza:** la tabla `tmp_prueba_esfuerzo` y pg_net se borraron con la confirmación de Guido.
+- **Decisión (Guido, 2026-12-04):** pasar a esfuerzo medio. `explain()` usa `"medium"` por defecto; se publicaron `ia` (v27) e `ia-menores` (v9) con el mismo `claude.ts`. La lectura de archivos (`transcribe`) sigue en `"low"`. Para volver atrás basta cambiar el valor por defecto a `"high"` y republicar ambas funciones.

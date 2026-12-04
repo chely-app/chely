@@ -259,8 +259,9 @@ Prepará el borrador de explicación del informe actual.${input.pedirFicha ? ' A
 export async function explain(
   client: Anthropic,
   input: ExplainInput,
-  // Hecho por Claude · 2026-12-04 · esfuerzo configurable para comparar costo y calidad (por defecto "high").
-  effort: "high" | "medium" | "low" = "high",
+  // Hecho por Claude · 2026-12-04 · esfuerzo "medium" por defecto: en la prueba con 3 estudios reales
+  // dio la misma calidad que "high" con 54 % menos tokens de salida y la mitad de espera (25 s vs 51 s).
+  effort: "high" | "medium" | "low" = "medium",
 ): Promise<{ result: Explanation; usage: Anthropic.Beta.BetaUsage }> {
   if (!input.estudio.texto.trim()) throw new ChelyAIError("El estudio no tiene texto. Cargá o pegá el informe primero.", 400);
   const message = await call(client, {
