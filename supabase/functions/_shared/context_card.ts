@@ -95,3 +95,25 @@ export function cleanCard(value: unknown): string | null {
   if (text.length < 20 || text.length > MAX_CARD_CHARS) return null;
   return text;
 }
+
+// Hecho por Claude · 2026-12-04 · Control de números de una ficha armada por el servidor (Qwen).
+// Un modelo local puede copiar mal un valor (112 en vez de 121). Cada número de la ficha tiene que
+// aparecer en los informes o en las fechas de los estudios incluidos; si no, la ficha se descarta.
+const NUMBER = /\d+(?:[.,]\d+)*/g;
+function normalizeNumber(raw: string): string[] {
+  const out = new Set<string>();
+  const add = (s: string) => { const n = Number(s); if (Number.isFinite(n)) out.add(String(n)); };
+  add(raw.replace(/,/g, "."));                       // 12,9 → 12.9 · 12.900 → 12.9
+  add(raw.replace(/\./g, "").replace(/,/g, "."));    // 12.900 como miles → 12900 · 1.234,5 → 1234.5
+  add(raw.replace(/,/g, ""));                        // 12,900 como miles → 12900
+  return [...out];
+}
+export function unknownNumbers(card: string, sources: string[]): string[] {
+  const known = new Set<string>();
+  for (const src of sources) for (const m of src.match(NUMBER) ?? []) for (const n of normalizeNumber(m)) known.add(n);
+  const unknown: string[] = [];
+  for (const m of card.match(NUMBER) ?? []) {
+    if (!normalizeNumber(m).some((n) => known.has(n))) unknown.push(m);
+  }
+  return unknown;
+}

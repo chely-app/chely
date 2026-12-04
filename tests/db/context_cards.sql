@@ -54,3 +54,21 @@ insert into public.patient_context_cards (patient_id, card) values ('00000000-00
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000a2';
 select pg_temp.check((select count(*) from public.patient_context_cards) = 0, 'borrar la cuenta borra la ficha');
 select pg_temp.expect_error($$insert into public.patient_context_cards (patient_id, card) values ('00000000-0000-0000-0000-0000000000a1', '')$$, 'ficha vacía rechazada');
+
+-- Hecho por Claude · 2026-12-04 · próximo paciente para el servidor (chely_context_card_next).
+select pg_temp.check(public.chely_context_card_next(30000) is null, 'sin antecedentes grandes no hay trabajo');
+select pg_temp.check(public.chely_context_card_next(10) = '00000000-0000-0000-0000-0000000000a1', 'con antecedentes grandes y sin ficha hay trabajo');
+insert into public.patient_context_cards (patient_id, card, study_hashes)
+select '00000000-0000-0000-0000-0000000000a1', 'VALORES', jsonb_object_agg(id::text, 'h') from public.studies where patient_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.check(public.chely_context_card_next(10) is null, 'ficha al día: no hay trabajo');
+insert into public.studies (id, patient_id, title, study_date, report_text, self_uploaded)
+values ('00000000-0000-0000-0000-0000000000f9', '00000000-0000-0000-0000-0000000000a1', 'Nuevo', '2026-11-01', 'Glucemia 120', true);
+select pg_temp.check(public.chely_context_card_next(30000) = '00000000-0000-0000-0000-0000000000a1', 'estudio nuevo fuera de la ficha: hay trabajo');
+insert into public.patient_context_card_failures (patient_id) values ('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.check(public.chely_context_card_next(30000) is null, 'después de un rechazo espera 6 horas');
+delete from public.patient_context_card_failures;
+update public.studies set self_uploaded = false, status = 'borrador' where id = '00000000-0000-0000-0000-0000000000f9';
+select pg_temp.check(public.chely_context_card_next(30000) is null, 'un borrador del médico no entra en la ficha');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_error($$select public.chely_context_card_next(1)$$, 'un usuario no puede pedir trabajos');
+select pg_temp.expect_error($$select * from public.patient_context_card_failures$$, 'un usuario no lee los rechazos');

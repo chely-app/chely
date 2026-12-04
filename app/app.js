@@ -2505,8 +2505,9 @@ async function patientOwnStudy() {
     } finally { saveWithoutAI.disabled = false; }
   });
   const readFile = async () => {
-    // Hecho por Claude · 2026-12-04 · animación de espera. La lectura se guarda desde esta pantalla: no cerrar.
-    showReading(status, 'leer', 'Puede tardar un minuto. No cierres esta pantalla hasta que termine.');
+    // Hecho por Claude · 2026-12-04 · animación de espera. Desde la función «ia» v23 el texto leído
+    // se guarda en el servidor, así que se puede cerrar.
+    showReading(status, 'leer', 'Puede tardar un minuto. Podés cerrar esta pantalla: el texto leído va a quedar guardado en el estudio.');
     const done = busy(readBtn, 'Leyendo el archivo…');
     const { data, error } = await pendingOnce(runningStudyReads, 'adult:'+s.id,
       () => sb.functions.invoke('ia', { body: { action: 'transcribir', study_id: s.id, force: !!s.report_text } }));
@@ -3713,7 +3714,7 @@ function minorStudyEditor(host,study,minor){
       text:'Ya existe texto guardado. Volver a leer puede generar un costo de IA.',
       ok:'Volver a leer'
     }))return;
-    read.disabled=true;showReading(status,'leer','Puede tardar un minuto. No cierres esta pantalla hasta que termine.'); // Hecho por Claude · 2026-12-04
+    read.disabled=true;showReading(status,'leer','Puede tardar un minuto. Podés cerrar esta pantalla: el texto leído va a quedar guardado en el estudio.'); // Hecho por Claude · 2026-12-04 · «ia-menores» v5 lo guarda en el servidor
     try{
       const {data,error}=await pendingOnce(runningStudyReads,'minor:'+study.id,
         ()=>sb.functions.invoke('ia-menores',{body:{action:'transcribir',study_id:study.id}}));
@@ -3743,8 +3744,8 @@ function minorStudyEditor(host,study,minor){
     const navAtStart=navigationEpoch;
     if(!report.value.trim())return toast('Primero tocá «1. Leer páginas con IA». Después podrás solicitar la explicación.');
     if(!await save())return;
-    // Hecho por Claude · 2026-12-04 · animación de espera. En menores la explicación se guarda desde esta pantalla: no cerrar.
-    explain.disabled=true;showReading(status,'explicarMenor','Puede tardar uno o dos minutos. No cierres esta pantalla hasta que termine.');
+    // Hecho por Claude · 2026-12-04 · animación de espera. «ia-menores» v5 guarda la explicación en el servidor.
+    explain.disabled=true;showReading(status,'explicarMenor','Puede tardar uno o dos minutos. Podés cerrar esta pantalla: la explicación va a quedar guardada en el estudio.');
     try{
       const {data,error}=await pendingOnce(runningStudyExplanations,'minor:'+study.id,
         ()=>sb.functions.invoke('ia-menores',{body:{action:'explicar',study_id:study.id}}));
