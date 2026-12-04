@@ -2028,10 +2028,20 @@ function pdfFilenameSuggestion(name) {
   const base = String(name || '').replace(/\.pdf$/i, '');
   const iso = base.match(/(?:^|[_.\s-])(20\d{2})[-_.](0?[1-9]|1[012])[-_.]([0-2]?\d|3[01])(?=$|[_.\s-])/);
   const dmy = base.match(/(?:^|[_.\s-])([0-2]?\d|3[01])[-_.]([01]?\d)[-_.](20\d{2})(?=$|[_.\s-])/);
-  const dateText = iso ? iso[3]+'/'+iso[2]+'/'+iso[1] : dmy ? dmy[1]+'/'+dmy[2]+'/'+dmy[3] : '';
+  // Hecho por Claude · 2026-12-04 · Nombres como «Panel ... 18 11.pdf»: día y mes al final, sin año.
+  // Se toma el año más reciente en que esa fecha no queda en el futuro; el paciente la ve y puede cambiarla.
+  const dm = !iso && !dmy ? base.match(/(?:^|[_.\s-])([0-2]?\d|3[01])[-_.\s](0?[1-9]|1[012])\s*$/) : null;
+  let dmText = '';
+  if (dm) {
+    const year = new Date().getFullYear();
+    const thisYear = parseDMY(dm[1] + '/' + dm[2] + '/' + year);
+    dmText = thisYear && thisYear <= todayISO() ? dm[1] + '/' + dm[2] + '/' + year : dm[1] + '/' + dm[2] + '/' + (year - 1);
+  }
+  const dateText = iso ? iso[3]+'/'+iso[2]+'/'+iso[1] : dmy ? dmy[1]+'/'+dmy[2]+'/'+dmy[3] : dmText;
   const parsed = parseDMY(dateText);
   const safeDate = parsed && parsed <= todayISO() ? parsed : null;
   let rawTitle = base.replace(/\d{4}[-_.]\d{1,2}[-_.]\d{1,2}|\d{1,2}[-_.]\d{1,2}[-_.]\d{4}/g, ' ')
+    .replace(dm ? /(?:^|[_.\s-])([0-2]?\d|3[01])[-_.\s](0?[1-9]|1[012])\s*$/ : /$^/, ' ')
     .replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^(scan|escaneo|documento|archivo|image|img|whatsapp|cam|file|pdf|informe)[\s\d-]*$/i.test(rawTitle)
     || !/[a-záéíóúñ]{3,}/i.test(rawTitle)) rawTitle = '';
@@ -2207,7 +2217,7 @@ function patientUpload() {
     h('p', { class: 'muted' }, 'Elegí la forma más fácil para vos. Chely lee informes escritos, no interpreta imágenes diagnósticas como radiografías o placas.'),
     source.root, meta,
     h('p', { class: 'hint study-file-guidance' },
-      'Para PDF con texto, Chely intentará obtener nombre, fecha e informe al subirlo, sin IA. Si el documento es una imagen escaneada, podés usar «Leer el archivo» después.'),
+      'Para PDF con texto, Chely obtiene nombre, fecha e informe al subirlo, sin IA. Si es una foto o un PDF escaneado, Chely lo lee cuando tocás «Explicar mi estudio».'), // Hecho por Claude · 2026-12-04
     msg, h('div', { class: 'row' }, btn)));
 
   // La importación masiva se conserva inactiva hasta volver a necesitarla.
@@ -2459,8 +2469,8 @@ async function patientOwnStudy() {
     onChange: iso => { selectedDate = iso; editDraft.date = iso; } });
   const metadataNote = h('p', { class: 'hint', role: 'status' },
     pending ? (editDraft.title && !editDraft.date
-      ? 'Chely reconoció el tipo de estudio, pero falta confirmar su fecha. El título ya está propuesto arriba.'
-      : 'Chely intentó reconocer los datos del PDF sin gastar IA. Revisá el nombre y la fecha antes de guardar.')
+      ? 'Chely reconoció el tipo de estudio. Si falta la fecha, la va a buscar en el informe cuando toques «Explicar mi estudio».'
+      : 'Chely propuso el nombre y la fecha. Podés corregirlos si hace falta, o tocar directamente «Explicar mi estudio».')
       : 'Podés corregir el nombre y la fecha antes de explicar el estudio.');
   const saveMetadata = async () => {
     const name = metaTitle.value.trim();
@@ -2534,9 +2544,21 @@ async function patientOwnStudy() {
   });
   const explainStudy = async () => {
     const navAtStart = navigationEpoch;
-    if (!report.value.trim()) { status.className = 'alert bad'; status.textContent = 'Falta el texto del informe. Tocá «Leer el archivo» o pegalo.'; return; }
+    // Hecho por Claude · 2026-12-04 · Un solo botón: si el estudio tiene archivo pero todavía no tiene
+    // texto (PDF escaneado o foto), Chely lo lee primero y busca el nombre y la fecha en el informe.
+    if (!report.value.trim() && s.file_path) {
+      if (!await readFile()) return;
+    }
+    if (!report.value.trim()) { status.className = 'alert bad'; status.textContent = 'Falta el texto del informe. Pegalo en el recuadro de arriba.'; return; }
     // Con archivo y un texto tan corto, seguramente falta leer el archivo.
     if (s.file_path && report.value.trim().length < 40) { status.className = 'alert bad'; status.textContent = 'El texto es muy corto para ser el informe completo. Tocá «Leer el archivo» y después «Explicar mi estudio».'; return; }
+    // Hecho por Claude · 2026-12-04 · Si después de leer el informe sigue sin fecha, se pide solo eso.
+    if (!selectedDate) {
+      status.className = 'alert warn';
+      status.textContent = 'Chely leyó tu estudio pero no encontró la fecha en el informe. Elegí la fecha arriba y tocá «Explicar mi estudio» otra vez.';
+      metaPicker.querySelector('input')?.focus();
+      return;
+    }
     if (!await saveText() || !await saveMetadata()) return;
     // Hecho por Claude · 2026-12-04 · animación de espera. La función «ia» guarda la explicación en el
     // servidor aunque se cierre la pantalla (comprobado el 2026-12-04), por eso se puede cerrar.

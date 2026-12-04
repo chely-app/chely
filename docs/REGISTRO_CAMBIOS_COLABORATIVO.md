@@ -222,3 +222,10 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - `ia-menores`: el texto leído y la explicación se guardan en el servidor con la sesión y la RLS del adulto vinculado (`minor_studies_update`). Antes solo se guardaban desde la pantalla, y cerrarla perdía lo que la IA ya había cobrado.
 - `ia-menores/_shared/claude.ts` se igualó al de adultos. Así hereda el máximo de 32.000 tokens (antes se cortaban los laboratorios largos) y el registro del gasto de respuestas cortadas o rechazadas.
 - La app ahora dice «Podés cerrar esta pantalla» también al leer archivos y en las explicaciones de menores. La pantalla sigue guardando también, sin cambios, por si se queda abierta.
+
+## 2026-12-04 — Hecho por Claude (un solo botón para PDF escaneados y fotos; fecha desde el nombre del archivo)
+**Archivo:** `app/app.js` (`pdfFilenameSuggestion`, `explainStudy` de «mi-estudio», textos de ayuda).
+- **Problema reportado por Guido:** con un PDF escaneado, el paciente tenía que completar la fecha y tocar «Leer y guardar sin explicar» antes de «Explicar mi estudio». Si no, aparecía «Falta el texto del informe». Para pacientes mayores es un paso de más y un motivo de abandono.
+- **Ahora:** «Explicar mi estudio» lee primero el archivo cuando todavía no tiene texto (con la animación), propone nombre y fecha a partir del informe y explica de corrido. Solo si el informe no trae fecha se le pide al paciente, con un aviso concreto, y nunca se inventa en silencio.
+- Nombres de archivo con día y mes al final (por ejemplo «… 18 11.pdf») proponen la fecha con el año más reciente que no quede en el futuro, y esos números se quitan del título. La fecha del informe tiene prioridad sobre la del nombre del archivo. El paciente ve la fecha propuesta antes de explicar y puede cambiarla.
+- Casos probados: «Panel … 18 11.pdf» → 2026-11-18; «Laboratorio 25 12.pdf» → 2025-12-25; «Hemograma 2026-01-14.pdf» → 2026-01-14; «Radiografia 12.pdf» → sin fecha.
