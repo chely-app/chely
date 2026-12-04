@@ -192,3 +192,12 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - Un hemograma largo (6.783 tokens de entrada) usó los 16.000 tokens de salida y la explicación quedó cortada. El razonamiento interno de Haiku 5.5 cuenta dentro de ese máximo, y el problema existía antes de la ficha.
 - Se sube el máximo a 32.000 (Haiku 5.5 admite hasta 128K). Solo se cobra lo que se usa.
 - Verificado: al cerrar la pestaña durante la explicación, la función siguió corriendo hasta terminar (el gasto quedó registrado a las 10:58:35). Falta confirmar con una explicación completa que el resultado se guarda y aparece al volver.
+
+## 2026-12-04 — Hecho por Claude (animación de espera: doctora leyendo el informe)
+**Archivos:** `app/app.js` (función `showReading` y sus usos), `app/styles.css` (clases `.reading` y `.rd-*`).
+- Mientras Chely lee un archivo o escribe una explicación, el aviso muestra una doctora (dibujo SVG propio) que recorre el informe con una lupa, más mensajes que cambian cada 6 segundos («Revisando los valores uno por uno», «Comparando con tus estudios anteriores», «Ya casi está»…). Aprobada por Guido con una vista previa.
+- **Texto según el caso, comprobado en el código:**
+  - Explicación de adulto: «Podés cerrar esta pantalla: la explicación va a quedar guardada en Mis estudios». La función `ia` guarda la explicación en el servidor (verificado hoy cerrando la pestaña a mitad de camino).
+  - Lectura de archivos (adultos y menores) y explicación de menores: se mantiene «No cierres esta pantalla hasta que termine». Esos resultados todavía se guardan desde el navegador, así que cerrar los pierde aunque la IA ya cobró.
+- Accesibilidad: el dibujo es decorativo (`aria-hidden`); los mensajes se anuncian con `role="status"`. Con «reducir movimiento» queda quieta (regla global existente). Probado en modo claro y oscuro con Playwright, sin errores de consola.
+- **Pendiente sugerido:** que `ia` (transcribir) e `ia-menores` guarden su resultado en el servidor como ya hace la explicación de adultos.
