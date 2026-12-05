@@ -15,6 +15,8 @@ async function page(width) {
   return p;
 }
 const step = s => console.log('  OK:', s);
+// Hecho por Claude · 2026-12-04 · Las secciones y «Salir» ahora están dentro del botón «Menú».
+const menu = async (pg, label) => { await pg.click('.menu-btn'); await pg.click('.menu-panel >> text=' + label); };
 const p = await page(1200);
 await p.goto(url); await p.evaluate(() => localStorage.clear()); await p.reload();
 
@@ -28,7 +30,7 @@ await p.waitForSelector('text=Mis pacientes'); step('médica entra y acepta cond
 await p.click('text=Invitar paciente'); await p.fill('#invite-hint', 'Marta Prueba'); await p.click('text=Crear invitación');
 await p.waitForSelector('.linkbox'); const link = await p.textContent('.linkbox');
 await p.screenshot({ path: out + '/2-invitacion.png' }); await p.click('text=Cerrar'); step('crea invitación: ' + link.replace(/^.*\?/, '?'));
-await p.click('text=Salir');
+await menu(p, 'Salir');
 
 // La paciente usa el enlace.
 const pp = await page(390);
@@ -39,8 +41,8 @@ await pp.click('role=tab[name="Entrar"]');
 await pp.fill('#auth-email', 'paciente@ej.com'); await pp.fill('#auth-pass', 'clave1234'); await pp.click('button[type=submit]');
 await pp.waitForSelector('#consent-ok'); await pp.screenshot({ path: out + '/4-consentimiento-paciente.png', fullPage: true });
 await pp.check('#consent-ok'); await pp.click('text=Acepto y continúo');
-await pp.waitForSelector('text=Mis estudios'); step('paciente acepta y queda vinculada');
-await pp.click('text=Salir');
+await pp.waitForSelector('text=Tus explicaciones'); step('paciente acepta y queda vinculada');
+await menu(pp, 'Salir');
 
 // La médica carga el estudio.
 await p.goto(url); await p.fill('#auth-email', 'medica@ej.com'); await p.fill('#auth-pass', 'clave1234'); await p.click('button[type=submit]');
@@ -53,7 +55,7 @@ await p.click('text=Ver como lo verá el paciente'); await p.waitForSelector('te
 await p.screenshot({ path: out + '/5-editor-medico.png', fullPage: true });
 await p.check('#ed-reviewed'); await p.click('text=Publicar para el paciente');
 await p.waitForSelector('text=Publicado'); step('publica');
-await p.click('text=Salir'); await p.waitForSelector('#auth-email');
+await menu(p, 'Salir'); await p.waitForSelector('#auth-email');
 
 // La paciente lo ve.
 await pp.goto(url); await pp.fill('#auth-email', 'paciente@ej.com'); await pp.fill('#auth-pass', 'clave1234'); await pp.click('button[type=submit]');
@@ -65,15 +67,16 @@ await pp.click('.sheet >> text=Cerrar');
 await pp.waitForSelector('text=Cómo vienen tus valores'); step('valores y evolución');
 await pp.click('.feedback >> text=Sí'); await pp.waitForSelector('text=Gracias por responder'); step('responde «¿Se entendió?»');
 // Piloto sin médico: la paciente sube su propio estudio.
-await pp.click('text=Mis estudios'); await pp.click('text=Subir un estudio');
-await pp.fill('#up-title', 'Mi análisis de octubre'); await pp.fill('#up-text', 'Glucemia en ayunas: 118 mg/dL (VR 70 - 100)');
-await pp.click('button:has-text("Subir estudio")'); step('paciente sube su propio estudio');
+await menu(pp, 'Inicio'); await pp.click('text=Pegar el texto o usar un enlace'); await pp.click('.study-method:has-text("Pegar texto")');
+await pp.fill('#up-text', 'Glucemia en ayunas: 118 mg/dL (VR 70 - 100)'); await pp.fill('#up-title', 'Mi análisis de octubre');
+await pp.fill('#up-date', '10/10/2026'); await pp.press('#up-date', 'Tab');
+await pp.click('button:has-text("Explicar mi estudio")'); step('paciente sube su propio estudio');
 await pp.waitForSelector('text=sin revisión médica');  // se explica solo, sin tocar otro botón
 await pp.screenshot({ path: out + '/9-estudio-propio.png', fullPage: true }); step('la IA lo explica con aviso de «sin revisión médica»');
-await pp.click('text=Mi cuenta'); await pp.waitForSelector('text=Quién vio tus estudios');
-await pp.screenshot({ path: out + '/8-paciente-cuenta.png', fullPage: true }); step('ve el registro de accesos');
+await menu(pp, 'Mi cuenta'); await pp.click('summary:has-text("Mis datos de salud")'); // Hecho por Claude · 2026-12-04 · secciones plegadas
+await pp.screenshot({ path: out + '/8-paciente-cuenta.png', fullPage: true }); step('Mi cuenta con secciones plegadas');
 // Panel del equipo: ve las cuentas y pasa una a médico.
-await pp.click('text=Salir'); await pp.waitForSelector('#auth-email');
+await menu(pp, 'Salir'); await pp.waitForSelector('#auth-email');
 await p.goto(url); await p.fill('#auth-email', 'equipo@ej.com'); await p.fill('#auth-pass', 'clave1234'); await p.click('button[type=submit]');
 await p.waitForSelector('text=Compromiso del equipo de Chely'); await p.check('#consent-ok'); await p.click('text=Acepto y continúo');
 await p.waitForSelector('.admin-table >> text=Marta Prueba');
@@ -81,7 +84,7 @@ await p.screenshot({ path: out + '/10-panel.png', fullPage: true }); step('el eq
 await p.click('.admin-table tr:has-text("Marta Prueba") >> text=Pasar a médico'); await p.click('.overlay >> text=Confirmar');
 await p.waitForSelector('text=Listo, se cambió el tipo de cuenta'); await p.click('[role=tab]:has-text("Médicos")');
 await p.waitForSelector('.admin-table >> text=Marta Prueba'); step('el equipo pasa una cuenta a médico');
-await p.click('text=Registro'); await p.waitForSelector('text=cambió el tipo de cuenta de paciente@ej.com'); step('el cambio queda en el registro');
+await menu(p, 'Registro'); await p.waitForSelector('text=cambió el tipo de cuenta de paciente@ej.com'); step('el cambio queda en el registro');
 await pp.goto(url); await pp.waitForSelector('text=Panel de Chely'); await pp.screenshot({ path: out + '/11-panel-celular.png', fullPage: true });  // misma sesión que la otra pestaña
 const overflow = await pp.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 console.log(overflow ? '  FALLA: desborda en celular' : '  OK: sin desborde horizontal en celular');

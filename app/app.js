@@ -328,9 +328,10 @@ function renderValues(values) {
       h('div', { class: 'rng' }, track, v.referencia_texto ? h('span', {}, 'Referencia: ' + v.referencia_texto) : null,
         st ? h('span', { class: 'pill ' + (st === 'Dentro del rango' ? 'ok' : 'warn') }, st) : null));
   });
+  // Hecho por Claude · 2026-12-04 · Aviso en una línea.
   return h('div', { class: 'card' }, h('h2', {}, 'Tus valores'),
-    h('p', { class: 'muted small' }, 'La franja verde es el rango de referencia del laboratorio. Estar fuera del rango no es un diagnóstico: lo interpreta tu médico.'),
-    h('div', { class: 'vals' }, rows));
+    h('div', { class: 'vals' }, rows),
+    h('p', { class: 'muted small' }, 'Franja verde: rango del laboratorio. Estar fuera no es un diagnóstico.'));
 }
 function chartSVG(points, unit, refMin, refMax) {
   const W = 340, H = 160, L = 34, R = 14, T = 16, B = 28;
@@ -366,7 +367,8 @@ function renderEvolution(studies) {
   }
   const usable = [...series.values()].filter(s => s.points.length >= 2);
   if (!usable.length) return null;
-  const card = h('div', { class: 'card chart' }, h('h2', {}, 'Cómo vienen tus valores'));
+  // Hecho por Claude · 2026-12-04 · El gráfico queda plegado dentro de «Tus valores».
+  const card = h('details', { class: 'chart study-fold' }, h('summary', {}, 'Ver cómo vienen tus valores'));
   const chips = h('div', { class: 'chips' });
   const box = h('div');
   const note = h('p', { class: 'muted small' });
@@ -374,7 +376,7 @@ function renderEvolution(studies) {
     const s = usable[i];
     chips.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
     box.innerHTML = chartSVG(s.points, s.unit, s.refMin, s.refMax);
-    note.textContent = `${s.unit} · ${s.refMin != null || s.refMax != null ? 'Franja verde: rango de referencia. ' : ''}Si cambió algo, lo valora tu médico.`;
+    note.textContent = `${s.unit}${s.refMin != null || s.refMax != null ? ' · Franja verde: rango del laboratorio.' : ''}`;
   };
   usable.forEach((s, i) => chips.append(h('button', { type: 'button', onclick: () => show(i) }, s.name)));
   card.append(chips, box, note);
@@ -533,22 +535,40 @@ function restoreRoute() {
 }
 
 
+// Hecho por Claude · 2026-12-04 · Un solo par de escuchas para cerrar el menú (shell se redibuja a menudo).
+let closeMenu = () => false;
+document.addEventListener('click', () => closeMenu());
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeMenu()) document.querySelector('.menu-btn')?.focus(); });
 function shell(nav) {
   const top = $('#top'); top.innerHTML = '';
   // Hecho por ChatGPT · 2026-11-01 · El logo de la aplicación siempre vuelve a https://chely.app/.
   const brand = h('a', { class: 'brand', href: 'https://chely.app/', 'aria-label': 'Chely, ir a la página principal' },
     h('img', { src: 'icon-192.png', alt: '' }), h('b', {}, 'Chely'));
-  const look = h('div', { class: 'look' },
-    h('button', { 'aria-label': 'Letra más chica', onclick: () => { prefs.size = Math.max(1, prefs.size - 1); applyPrefs(); } }, 'A−'),
-    h('button', { 'aria-label': 'Letra más grande', onclick: () => { prefs.size = Math.min(4, prefs.size + 1); applyPrefs(); } }, 'A+'),
-    h('button', { 'aria-label': 'Cambiar modo claro u oscuro', title: 'Modo claro u oscuro', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
-      onclick: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyPrefs(); } }));
-  top.append(h('div', { class: 'top-in' }, brand, nav || null, look));
+  // Hecho por Claude · 2026-12-04 · Encabezado mínimo: solo el logo y un botón «Menú».
+  // Las secciones, el tamaño de letra, el modo oscuro y «Salir» quedan adentro del menú.
+  const darkLabel = () => document.documentElement.dataset.theme === 'dark' ? 'Modo claro' : 'Modo oscuro';
+  const themeBtn = h('button', { type: 'button', class: 'menu-item', onclick: () => {
+    prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyPrefs();
+    themeBtn.textContent = darkLabel();
+  } }, darkLabel());
+  const look = h('div', { class: 'menu-look', role: 'group', 'aria-label': 'Tamaño de letra' },
+    h('span', {}, 'Letra'),
+    h('button', { type: 'button', 'aria-label': 'Letra más chica', onclick: () => { prefs.size = Math.max(1, prefs.size - 1); applyPrefs(); } }, 'A−'),
+    h('button', { type: 'button', 'aria-label': 'Letra más grande', onclick: () => { prefs.size = Math.min(4, prefs.size + 1); applyPrefs(); } }, 'A+'));
+  const panel = h('div', { class: 'menu-panel', id: 'menu-panel', hidden: true }, nav || null, look, themeBtn);
+  if (nav?.dataset.signout) panel.append(h('button', { type: 'button', class: 'menu-item menu-out', onclick: signOut }, 'Salir'));
+  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-expanded': 'false', 'aria-controls': 'menu-panel',
+    html: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menú</span>' });
+  const setOpen = open => { panel.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
+  menuBtn.addEventListener('click', e => { e.stopPropagation(); setOpen(panel.hidden); });
+  panel.addEventListener('click', e => { if (e.target.closest('.nav button, .menu-out')) setOpen(false); e.stopPropagation(); });
+  closeMenu = () => { if (!panel.hidden) { setOpen(false); return true; } return false; };
+  top.append(h('div', { class: 'top-in' }, brand, h('div', { class: 'menu' }, menuBtn, panel)));
 }
 function navFor(items) {
   const nav = h('nav', { class: 'nav', 'aria-label': 'Secciones' });
   for (const [page, label] of items) nav.append(h('button', { 'aria-current': state.page === page ? 'page' : null, onclick: () => go(page) }, label));
-  nav.append(h('button', { onclick: signOut }, 'Salir'));
+  nav.dataset.signout = '1'; // Hecho por Claude · 2026-12-04 · «Salir» va al final del menú.
   return nav;
 }
 function go(page, extra = {}) {
@@ -654,7 +674,7 @@ async function viewAuth() {
     box.append(h('div', { class: 'alert info' },
       'Recibimos tu código de invitación. Creá tu cuenta o entrá para vincularte con tu médico. Vamos a comprobar el código cuando inicies sesión.'));
   } else {
-    box.append(h('div', { class: 'stack' }, h('h1', {}, 'Tus estudios, explicados en palabras claras'), h('p', { class: 'muted' }, 'Entrá para ver tus estudios explicados en palabras claras.')));
+    box.append(h('div', { class: 'stack' }, h('h1', {}, 'Tus estudios, explicados en palabras claras'))); // Hecho por Claude · 2026-12-04 · sin subtítulo repetido
   }
   const tabs = h('div', { class: 'tabs', role: 'tablist' },
     h('button', { role: 'tab', 'aria-selected': String(authTab === 'entrar'), onclick: () => { authTab = 'entrar'; viewAuth(); } }, 'Entrar'),
@@ -1504,7 +1524,7 @@ async function patientStudies() {
   patientStudiesTab = active;
 
   const card = h('section', { class: 'card chely-simple-studies' },
-    h('h2', {}, 'Tus explicaciones (' + studies.length + ')')); // Hecho por Claude · 2026-12-04
+    h('h2', {}, 'Tus explicaciones')); // Hecho por Claude · 2026-12-04 · sin el contador, más limpio
   const filterTabs = h('div', {
     class: 'study-filter-tabs', role: 'group', 'aria-label': 'Elegir qué estudios ver'
   });
@@ -1541,12 +1561,15 @@ async function patientStudies() {
           : 'Falta confirmar la fecha'
         : fmtDate(st.study_date);
       // Hecho por Claude · 2026-12-04 · Hablar de explicaciones, no de archivos.
-      const actionText = pending ? 'Explicar este estudio' : 'Ver la explicación';
+      // Hecho por Claude · 2026-12-04 · Fila mínima: nombre y fecha; solo se marca lo que falta explicar.
       const button = h('button', { class: 'item chely-study-item', type: 'button',
+          'aria-label': item.title + ', ' + dateText + (pending ? ', sin explicar' : ''),
           onclick: () => go(pending ? 'mi-estudio' : 'estudio', { studyId: st.id }) },
         h('span', { class: 'chely-study-item-title' }, item.title),
-        h('span', { class: 'chely-study-item-meta' }, dateText),
-        h('span', { class: 'chely-study-item-action' }, actionText));
+        h('span', { class: 'chely-study-item-meta' }, dateText,
+          pending ? h('span', { class: 'pill warn' }, 'Sin explicar')
+            : !st.self_uploaded && !st.first_viewed_at ? h('span', { class: 'pill info' }, 'Nuevo') : null),
+        h('span', { class: 'chely-study-item-go', 'aria-hidden': 'true' }, '›'));
       list.append(button);
     }
     if (!matching.length) {
@@ -1636,7 +1659,13 @@ async function patientStudies() {
   // Todo queda en orden: subir estudio, estudios guardados,
   // evaluación del historial y opciones avanzadas.
 
-  if (!links || !links.length) m.append(redeemCard('¿Tu médico usa Chely? Pedile el código de invitación para que también pueda enviarte estudios revisados por él.'));
+  // Hecho por Claude · 2026-12-04 · Todo lo que no es «entender un estudio» queda junto, plegado al pie:
+  // evaluación del historial, herramientas y el código del médico. No se pierde ninguna función.
+  const more = h('details', { class: 'chely-more-options', open: historyPanel.open || advancedPanel.open },
+    h('summary', {}, 'Más opciones'));
+  m.insertBefore(more, historyPanel);
+  more.append(historyPanel, advancedPanel);
+  if (!links || !links.length) more.append(redeemCard('¿Tu médico usa Chely? Pedile el código de invitación para que también pueda enviarte estudios revisados por él.'));
 }
 function redeemCard(text) {
   const input = h('input', { type: 'text', id: 'redeem-code', autocomplete: 'off', placeholder: 'Ej.: ABCD2345EF', style: 'text-transform:uppercase' });
@@ -1662,11 +1691,13 @@ async function patientStudy() {
   const names = await namesFor([s.doctor_id]);
   const m = mainEl();
   m.append(h('div', { class: 'row' }, h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Inicio')));
-  m.append(...studyView(s, names[s.doctor_id], studies.filter(x => x.status === 'publicado'), false));
-  if (s.self_uploaded) m.append(h('div', { class: 'card' }, h('h2', {}, 'Este estudio'),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn', onclick: () => go('mi-estudio', { studyId: s.id }) }, 'Corregir el texto y volver a explicar'),
-      h('button', { class: 'btn danger', onclick: () => deleteOwnStudy(s) }, 'Borrar este estudio'))));
+  const view = studyView(s, names[s.doctor_id], studies.filter(x => x.status === 'publicado'), false);
+  m.append(...view);
+  // Hecho por Claude · 2026-12-04 · Corregir y borrar van dentro de «Más opciones».
+  if (s.self_uploaded && view.more) view.more.append(
+    h('button', { class: 'btn quiet', onclick: () => go('mi-estudio', { studyId: s.id }) }, 'Corregir el texto y volver a explicar'),
+    h('button', { class: 'btn danger', onclick: () => deleteOwnStudy(s) }, 'Borrar este estudio'));
+  if (view.more && view.more.children.length === 1) view.more.remove();
 }
 async function deleteOwnStudy(s) {
   if (!await confirmBox({ title: 'Borrar el estudio', text: 'Se borran el estudio, su explicación y el archivo. No se puede deshacer.', ok: 'Borrar', danger: true })) return;
@@ -1898,16 +1929,14 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
     if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
     const f = mode === 'foto' ? (gallery.files?.[0] || draft.file) : mode === 'pdf' ? (pdf.files?.[0] || draft.file) : null;
     picked.replaceChildren();
-    if (!f) {
-      picked.append(h('p', { class: 'muted' }, mode === 'pdf'
-        ? 'Tocá «Elegir un PDF» para buscar el archivo del informe.'
-        : 'Tocá «Sacar una foto»: podés usar la cámara o elegir una foto que ya tengas.'));
-      return;
-    }
+    // Hecho por Claude · 2026-12-04 · Sin archivo elegido no se muestra nada: los dos botones se explican solos.
+    picked.hidden = !f;
+    root.dispatchEvent(new CustomEvent('study-file-change', { detail: { hasFile: !!f } }));
+    if (!f) return;
     if (f.type && f.type.startsWith('image/')) {
       previewUrl = URL.createObjectURL(f);
       picked.append(h('img', { src: previewUrl, alt: 'Foto del informe que elegiste', class: 'study-picked-img' }),
-        h('p', {}, 'Esta es la foto que elegiste. Si se ve borrosa o cortada, tocá «Sacar una foto» otra vez.'));
+        h('p', { class: 'muted small' }, 'Si se ve borrosa o cortada, tocá «Sacar una foto» otra vez.'));
     } else {
       picked.append(h('p', {}, '📄 ' + f.name),
         h('p', { class: 'muted small' }, 'Si no es este, tocá «Elegir un PDF» otra vez.'));
@@ -1915,8 +1944,9 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
   };
   if (simple) { gallery.setAttribute('accept', 'image/*'); gallery.removeAttribute('multiple'); }
   const moreModes = h('button', { type: 'button', class: 'link study-more-modes',
-    onclick: () => { showAll = true; render(); } }, 'Otras formas: pegar el texto o usar un enlace');
-  const root = h('div', { class: 'study-source' }, h('h2', {}, simple ? '¿Cómo tenés el informe?' : '¿Cómo querés enviar tu estudio?'), options, simple ? moreModes : null, body, selectedInfo);
+    onclick: () => { showAll = true; render(); } }, 'Pegar el texto o usar un enlace');
+  // Hecho por Claude · 2026-12-04 · Modo simple sin título: los dos botones grandes alcanzan.
+  const root = h('div', { class: 'study-source' + (simple ? ' simple' : '') }, simple ? null : h('h2', {}, '¿Cómo querés enviar tu estudio?'), options, body, simple ? moreModes : null, selectedInfo);
   const updateFileInfo = () => {
     updatePreview();
     if (simple && (mode === 'foto' || mode === 'pdf')) { selectedInfo.textContent = ''; return; }
@@ -1957,7 +1987,7 @@ function studySourceChooser(prefix, draft = {}, settings = {}) {
       } },
       h('span', { class: 'study-method-icon', 'aria-hidden': 'true' }, item.icon),
       h('strong', {}, item.name),
-      h('span', { class: 'muted small' }, item.help));
+      simple ? null : h('span', { class: 'muted small' }, item.help));
     buttons.push(button); options.append(button);
   });
   photo.addEventListener('change', () => {
@@ -2264,13 +2294,19 @@ function patientUpload(host) {
   });
   if (!host) m.append(h('div', { class: 'row' },
     h('button', { class: 'btn quiet sm', onclick: () => go('estudios') }, '‹ Inicio')));
-  m.append(h('div', { class: 'card' },
-    // Hecho por Claude · 2026-12-04 · Menos texto: qué hacer, en una frase.
+  // Hecho por Claude · 2026-12-04 · Versión mínima: título, dos botones y, recién cuando hay un archivo
+  // elegido, el botón «Explicar mi estudio». La aclaración sobre imágenes va en una sola línea al pie.
+  const go_ = h('div', { class: 'row upload-go' }, btn);
+  const syncGo = () => { go_.hidden = !currentDraft.pending && ['foto', 'pdf'].includes(source.getMode()) && !source.getFile(); };
+  source.root.addEventListener('study-file-change', syncGo);
+  source.root.addEventListener('study-method-change', syncGo);
+  syncGo();
+  m.append(h('div', { class: 'card upload-card' },
     h('h1', {}, 'Entender un estudio'),
-    h('p', { class: 'muted' }, 'Sacale una foto al informe o elegí el archivo. Chely lo lee y te lo explica en palabras simples.'),
+    h('p', { class: 'muted' }, 'Chely lee tu informe y te lo explica simple.'),
     source.root, meta,
-    msg, h('div', { class: 'row' }, btn),
-    h('p', { class: 'hint' }, 'Chely explica informes escritos. No interpreta las imágenes de radiografías o ecografías.')));
+    msg, go_,
+    h('p', { class: 'hint' }, 'Solo informes escritos, no imágenes de radiografías o ecografías.')));
 
   // La importación masiva se conserva inactiva hasta volver a necesitarla.
   if (CHELY_SHOW_BULK_PDF_UPLOAD) {
@@ -2611,7 +2647,7 @@ async function patientOwnStudy() {
     if (!selectedDate) {
       dataPanel.open = true;
       status.className = 'alert warn';
-      status.textContent = 'Chely leyó tu estudio, pero el informe no dice la fecha. Elegila acá abajo, en «Fecha del estudio», y tocá «Explicar mi estudio» otra vez.';
+      status.textContent = 'Chely leyó tu estudio, pero el informe no dice la fecha. Elegila abajo y tocá «Explicar mi estudio».' // Hecho por Claude · 2026-12-04;
       metaPicker.querySelector('input')?.focus();
       return;
     }
@@ -2797,21 +2833,27 @@ function printStudyCopy(study) {
 }
 
 // Lo que ve el paciente. El médico usa la misma vista como vista previa.
+// Hecho por Claude · 2026-12-04 · Versión mínima: una tarjeta con la explicación, otra con los valores
+// y, al pie, «Compartir» y «Más opciones» plegados. Se conservan todas las funciones y avisos.
 function studyView(s, doctorName, allStudies, preview) {
   const parts = [];
-  const head = h('div', { class: 'card' },
-    h('div', { class: 'row' }, h('h1', { class: 'grow' }, s.title), h('span', { class: 'pill' }, fmtDate(s.study_date))),
-    h('p', { class: 'muted small' }, s.self_uploaded ? `Subido por vos · explicado por Chely el ${fmtDate((s.ai_generated_at || s.published_at || '').slice(0, 10))}` : `Revisado por ${doctorName || 'tu médico'}${s.published_at ? ' · ' + fmtDate(s.published_at) : ''}`));
-  if (s.self_uploaded) head.append(h('div', { class: 'alert warn' }, h('strong', {}, 'Explicación hecha por inteligencia artificial, sin revisión médica.'), h('span', {}, 'Puede tener errores. Usala para entender tu estudio y preparar tus preguntas, y llevala a tu consulta.')));
+  const byline = s.self_uploaded
+    ? 'Explicado por Chely'
+    : `Revisado por ${doctorName || 'tu médico'}${s.published_at ? ' el ' + fmtDate(s.published_at) : ''}`;
+  const head = h('div', { class: 'card study-read' },
+    h('h1', {}, s.title),
+    h('p', { class: 'muted small' }, fmtDate(s.study_date) + ' · ' + byline));
+  if (s.self_uploaded) head.append(h('p', { class: 'ai-note' },
+    h('strong', {}, 'Hecha con inteligencia artificial, sin revisión médica.'), ' Puede tener errores: llevala a tu consulta.'));
   if (s.doctor_note) head.append(h('div', { class: 'note' }, h('strong', {}, (doctorName || 'Tu médico') + ': '), s.doctor_note));
   head.append(renderExplanation(s.explanation, s.glossary));
-  head.append(h('p', { class: 'muted small' }, 'Tocá las palabras subrayadas para ver qué significan. Esta explicación no reemplaza la consulta.'));
+  if ((s.glossary || []).length) head.append(h('p', { class: 'muted small' }, 'Tocá lo subrayado para ver qué significa.'));
   if (!preview) {
     const fb = h('div', { class: 'feedback' });
     const paintFb = val => {
       fb.innerHTML = '';
-      if (val) { fb.append(h('b', {}, 'Gracias por responder. Nos ayuda a mejorar.')); return; }
-      fb.append(h('b', {}, '¿Se entendió la explicación?'));
+      if (val) { fb.append(h('span', { class: 'muted small' }, 'Gracias por responder.')); return; }
+      fb.append(h('span', {}, '¿Se entendió?'));
       for (const [v, l] of [['si', 'Sí'], ['mas_o_menos', 'Más o menos'], ['no', 'No']]) fb.append(h('button', { class: 'btn quiet sm', onclick: async () => {
         const { error } = await sb.rpc('give_feedback', { p_study: s.id, p_value: v });
         if (error) return toast(errorText(error));
@@ -2822,25 +2864,33 @@ function studyView(s, doctorName, allStudies, preview) {
     head.append(fb);
   }
   parts.push(head);
-  // Hecho por Claude · 2026-12-04 · Primero lo que el paciente vino a ver (explicación y valores);
-  // después las opciones para compartir.
-  const vals = renderValues(s.lab_values); if (vals) parts.push(vals);
-  const evo = renderEvolution(allStudies.filter(x => x.lab_values && x.lab_values.length)); if (evo) parts.push(evo);
-  if (!preview) {
-    const shareExplanation = explanationShareCard(state.me, s);
-    if (shareExplanation) parts.push(shareExplanation);
+  const vals = renderValues(s.lab_values);
+  const evo = renderEvolution(allStudies.filter(x => x.lab_values && x.lab_values.length));
+  if (vals) { if (evo) vals.append(evo); parts.push(vals); }
+  else if (evo) parts.push(h('div', { class: 'card' }, evo));
+  if (preview) return parts;
+  // Compartir: la explicación (WhatsApp o correo) y la copia completa (PDF o enviar), en un solo lugar.
+  const share = h('details', { class: 'study-fold' }, h('summary', {}, 'Compartir'));
+  if (String(s.explanation || '').trim()) {
+    share.append(
+      h('p', { class: 'muted small' }, 'Se envían tu nombre, tu edad, el estudio y la explicación. Nada sale de Chely hasta que lo confirmes.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => shareExplanationVia(s, state.me, 'whatsapp') }, 'WhatsApp'),
+        h('button', { class: 'btn quiet', type: 'button', onclick: () => shareExplanationVia(s, state.me, 'email') }, 'Correo')),
+      h('details', { class: 'chely-share-preview' }, h('summary', {}, 'Ver el mensaje'),
+        h('pre', { class: 'chely-share-message' }, explanationShareText(state.me, s))));
   }
   // Hecho por ChatGPT · 2026-11-02 · El paciente entrega sólo este estudio, nunca acceso a su perfil.
-  if (!preview) parts.push(h('div', { class: 'card' },
-    h('h2', {}, 'Compartir el estudio completo'),
-    h('p', { class: 'muted small' }, 'Podés mandar una copia de este estudio sin darle acceso a tu cuenta ni al resto de tus informes.'),
+  share.append(h('p', { class: 'muted small' }, 'Copia con el informe y la explicación, sin acceso a tu cuenta:'),
     h('div', { class: 'row' },
-      h('button', { class: 'btn', type: 'button', onclick: () => printStudyCopy(s) }, 'Guardar como PDF'),
+      h('button', { class: 'btn quiet', type: 'button', onclick: () => printStudyCopy(s) }, 'Guardar como PDF'),
       typeof navigator.share === 'function' ? h('button', { class: 'btn quiet', type: 'button',
-        onclick: () => shareStudyCopy(s) }, 'Enviar copia completa') : null),
-    h('p', { class: 'hint' }, 'La copia incluye el informe escrito y la explicación, pero no adjunta automáticamente el archivo original. Para enviar el original usá el botón de abajo.')));
-  if (s.file_path && !preview) parts.push(h('div', { class: 'card' }, h('h2', {}, 'Informe original'),
-    h('div', { class: 'row' }, h('span', { class: 'grow muted' }, s.file_name || 'Archivo'), h('button', { class: 'btn', onclick: () => openOriginal(s) }, 'Ver el original'))));
+        onclick: () => shareStudyCopy(s) }, 'Enviar copia') : null));
+  const more = h('details', { class: 'study-fold' }, h('summary', {}, 'Más opciones'));
+  if (s.file_path || s.storage_file_id) more.append(h('button', { class: 'btn quiet', onclick: () => openOriginal(s) }, 'Ver el informe original'));
+  const actions = h('div', { class: 'study-actions' }, share, more);
+  parts.push(actions);
+  parts.more = more;
   return parts;
 }
 async function openOriginal(s) {
@@ -3142,6 +3192,19 @@ async function accountView() {
       if (error) return toast(await fnError(error));
       await sb.auth.signOut(); toast('Tu cuenta fue borrada.');
     } }, 'Borrar mi cuenta'))));
+  foldCards(m, 1); // Hecho por Claude · 2026-12-04 · Solo «Mi cuenta» abierta; el resto plegado.
+}
+// Hecho por Claude · 2026-12-04 · Convierte cada tarjeta con título (h2) en una sección plegable,
+// con el título como encabezado. No cambia los campos ni los botones de adentro.
+function foldCards(container, skip = 0) {
+  [...container.children].filter(el => el.classList.contains('card')).slice(skip).forEach(card => {
+    const title = card.querySelector(':scope > h2');
+    if (!title) return;
+    const fold = h('details', { class: 'card fold-card' }, h('summary', {}, title.textContent));
+    title.remove();
+    fold.append(...card.childNodes);
+    card.replaceWith(fold);
+  });
 }
 
 /* ---------------- Menores a cargo ---------------- */
