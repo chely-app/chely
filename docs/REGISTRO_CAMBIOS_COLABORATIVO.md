@@ -253,6 +253,13 @@ Este archivo documenta los cambios realizados por distintos colaboradores (human
 - **Cambio:** `redirect: 'manual'`. Una redirección o una respuesta que no es JSON se trata como servidor no disponible y la subida usa el respaldo en Supabase (`emergencyUpload`, que ya existía). Los rechazos de Cloudflare quedan en el registro de la función, sin datos médicos.
 - **Versiones aclaradas:** al publicar, Supabase asignó la versión 11. Las versiones intermedias no son cambios de código: todas las funciones subieron 3 números con el mismo contenido (misma huella `ezbr_sha256`) cuando se cargaron los 3 secretos de hoy (`CHELY_SERVER_TOKEN_SHA256`, `CF_ACCESS_CLIENT_ID` y `CF_ACCESS_CLIENT_SECRET`). Guido confirmó que nadie más trabajó hoy en Supabase.
 
+## 2026-12-04 · Claude · Prueba de esfuerzo de la IA (high vs medium)
+<!-- Hecho por Claude · 2026-12-04 · comparación de costo y calidad -->
+- **Qué:** `explain()` en `supabase/functions/_shared/claude.ts` acepta un tercer parámetro `effort` (por defecto `"high"`, así que nada cambia en producción).
+- **Prueba:** función temporal `prueba-esfuerzo` (ya desactivada, responde 410) que explicó 3 estudios reales (hemograma, tomografía y panel genético) con esfuerzo high y medium, usando la ficha de contexto. Se activó pg_net para invocarla con autorización de Guido.
+- **Resultado:** medium usó 54 % menos tokens de salida (17.192 vs 37.628 en total) y tardó la mitad (25 s vs 51 s en promedio). La calidad fue equivalente: mismos hallazgos, mismas cifras, mismas precauciones; medium copió los valores con coma, igual que el informe.
+- **Limpieza:** la tabla `tmp_prueba_esfuerzo` y pg_net se borraron con la confirmación de Guido.
+- **Decisión (Guido, 2026-12-04):** pasar a esfuerzo medio. `explain()` usa `"medium"` por defecto; se publicaron `ia` (v27) e `ia-menores` (v9) con el mismo `claude.ts`. La lectura de archivos (`transcribe`) sigue en `"low"`. Para volver atrás basta cambiar el valor por defecto a `"high"` y republicar ambas funciones.
 ## 2026-12-04 · Claude · Chely minimalista y colores nuevos
 <!-- Hecho por Claude · 2026-12-04 · pedido de Guido: «es un chorizo de información, debería ser súper minimalista» -->
 - **Colores** (`app/styles.css`, `index.html`, `site.webmanifest`): modo claro «papel madera» (fondo `#efe6d6`, tarjetas `#f9f4ea`, tinta marrón oscura, acción verde botella `#2f6b5e`); modo oscuro gris neutro (`#1e1f21` / `#292a2d`). Contrastes AA.

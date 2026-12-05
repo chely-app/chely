@@ -39,7 +39,7 @@ const sample = { aviso_urgente: "", explicacion: "## Qué dice tu estudio\n- Glu
   assert.equal(b.model, "claude-haiku-5-5"); ok("usa claude-haiku-5-5");
   assert.equal(b.max_tokens, 32000); ok("explicación con margen de 32000 tokens (laboratorios largos)");
   assert.equal(b.fallbacks, undefined); ok("sin fallback: Haiku no lo admite");
-  assert.equal(b.output_config.format.type, "json_schema"); assert.equal(b.output_config.effort, "high"); ok("pide JSON estructurado con esfuerzo alto");
+  assert.equal(b.output_config.format.type, "json_schema"); assert.equal(b.output_config.effort, "medium"); ok("pide JSON estructurado con esfuerzo medio");
   assert.equal(b.thinking, undefined); assert.equal(b.temperature, undefined); ok("sin parámetros que el modelo rechaza");
   assert.equal(b.system[0].cache_control.type, "ephemeral"); ok("instrucciones fijas en caché");
   assert.match(b.messages[0].content, /<informe_actual[^>]*fecha="2026-10-01"/); assert.match(b.messages[0].content, /Glucemia 101/); assert.match(b.messages[0].content, /edad="72"/); ok("incluye informe, anteriores y edad");
